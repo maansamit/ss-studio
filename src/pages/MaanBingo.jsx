@@ -48,6 +48,10 @@ export default function MaanBingo() {
           Download APK
         </a>
 
+        <a href="/play-maan-bingo.html" className="downloadBtn">
+          Play Online in Browser (iPhone &amp; Android)
+        </a>
+
         <div className="policySection">
           <h2>Privacy Policy</h2>
 

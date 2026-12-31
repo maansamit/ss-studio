@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maan Bingo — Play Online | @MaanGames</title>
+<meta name="description" content="Play Maan Bingo online in your browser. 2-player Bingo by Samit Maan (@MaanGames). Create a room, share the code, and play with a friend on any phone.">
+<meta name="theme-color" content="#0b1e3a">
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root{
+    --navy:#0b1e3a; --navy2:#12294d; --teal:#0e9f94; --teal-dark:#0a7a72;
+    --gold:#f2b63c; --ink:#16283f; --muted:#5b6b80; --red:#d64545;
+    --card:#ffffff; --bg:#eef3f9; --border:#c7d5e8; --cut:#d9f0ee;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:linear-gradient(160deg,#0b1e3a 0%,#12294d 45%,#0a3d3a 100%);
+    min-height:100dvh; color:var(--ink);
+    padding:max(16px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:480px;margin:0 auto}
+  .brand{text-align:center;color:#fff;margin:10px 0 16px}
+  .brand .logo{font-size:34px;font-weight:800;letter-spacing:.5px}
+  .brand .logo span{color:var(--gold)}
+  .brand .by{font-size:14px;opacity:.85;margin-top:2px}
+  .card{background:var(--card);border-radius:20px;padding:22px 18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+  h1{font-size:24px;margin:0 0 6px;color:var(--navy);text-align:center}
+  .sub{color:var(--muted);font-size:15px;text-align:center;margin:0 0 18px;line-height:1.45}
+  label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.6px}
+  input{
+    width:100%;padding:14px;font-size:17px;border:2px solid var(--border);border-radius:12px;
+    outline:none;background:#fbfdff;color:var(--ink)
+  }
+  input:focus{border-color:var(--teal)}
+  button{
+    width:100%;padding:15px;font-size:17px;font-weight:700;border:0;border-radius:12px;
+    margin-top:14px;cursor:pointer;color:#fff;background:var(--teal)
+  }
+  button:active{transform:scale(.99)}
+  button:disabled{opacity:.55;cursor:default}
+  .btn-navy{background:var(--navy2)}
+  .btn-ghost{background:transparent;color:var(--muted);font-size:15px;padding:10px}
+  .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:20px 0 2px}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--border)}
+  .code{font-size:52px;font-weight:800;letter-spacing:8px;text-align:center;color:var(--navy);margin:12px 0 4px}
+  .status{text-align:center;color:var(--teal-dark);font-size:15px;min-height:22px;margin-top:14px;line-height:1.45}
+  .status.err{color:var(--red)}
+  .vs{text-align:center;font-size:19px;font-weight:700;color:var(--teal-dark);margin:8px 0}
+  .bingo-row{text-align:center;font-weight:800;color:var(--navy);font-size:19px;letter-spacing:3px;margin:2px 0}
+  .bingo-row.opp{color:var(--muted);font-size:16px}
+  .bingo-row .on{color:var(--gold);text-shadow:0 1px 0 rgba(0,0,0,.15)}
+  .turn{
+    text-align:center;color:#fff;background:var(--teal);font-weight:700;font-size:18px;
+    border-radius:12px;padding:11px;margin:12px 0
+  }
+  .turn.wait{background:var(--navy2)}
+  .board-wrap{position:relative;width:100%;aspect-ratio:1/1;margin-top:6px}
+  .board{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;height:100%}
+  .cell{
+    border:2px solid var(--border);border-radius:12px;background:#fff;
+    display:flex;align-items:center;justify-content:center;
+    font-size:clamp(18px,6vw,26px);font-weight:800;color:var(--ink);
+    position:relative;user-select:none;cursor:pointer;padding:0;margin:0;width:auto
+  }
+  .cell.cut{background:var(--cut);cursor:default}
+  .cell.cut::before,.cell.cut::after{
+    content:"";position:absolute;left:14%;right:14%;top:50%;height:4px;border-radius:2px;background:var(--red)
+  }
+  .cell.cut::before{transform:rotate(45deg)}
+  .cell.cut::after{transform:rotate(-45deg)}
+  .cell.last{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset}
+  svg.lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  svg.lines line{stroke:var(--gold);stroke-width:3.2;stroke-linecap:round;opacity:.95}
+  .winner{text-align:center}
+  .winner .trophy{font-size:56px}
+  .winner h1{font-size:27px}
+  .foot{text-align:center;color:rgba(255,255,255,.75);font-size:13px;margin-top:16px;line-height:1.6}
+  .foot a{color:var(--gold);text-decoration:none}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">Maan <span>Bingo</span></div>
+    <div class="by">@MaanGames &middot; developed by Samit Maan</div>
+  </div>
+
+  <!-- Home -->
+  <section class="card" id="screen-home">
+    <h1>Play Online</h1>
+    <p class="sub">2-player Bingo. Create a game and share the code, or join your friend's game. Works with the Maan Bingo Android app too.</p>
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="name">
+    <button id="btn-create">Create Game</button>
+    <div class="or">OR JOIN A GAME</div>
+    <label for="join-code">Join code</label>
+    <input id="join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
+    <button id="btn-join" class="btn-navy">Join Game</button>
+    <div class="status" id="home-status"></div>
+  </section>
+
+  <!-- Host waiting -->
+  <section class="card hidden" id="screen-waiting">
+    <h1>Game Created</h1>
+    <p class="sub">Share this join code with your friend:</p>
+    <div class="code" id="room-code"></div>
+    <button id="btn-share" class="btn-navy">Share Code</button>
+    <div class="status" id="waiting-status">Waiting for your friend to join&hellip;</div>
+    <button class="btn-ghost" data-home>Cancel</button>
+  </section>
+
+  <!-- Ready -->
+  <section class="card hidden" id="screen-ready">
+    <h1>Ready to Play?</h1>
+    <div class="vs" id="ready-vs"></div>
+    <p class="sub">Both players tap Ready to start the game.</p>
+    <button id="btn-ready">Ready</button>
+    <div class="status" id="ready-status"></div>
+    <button class="btn-ghost" data-home>Leave</button>
+  </section>
+
+  <!-- Game -->
+  <section class="card hidden" id="screen-game">
+    <div class="bingo-row" id="my-bingo"></div>
+    <div class="bingo-row opp" id="opp-bingo"></div>
+    <div class="turn" id="turn"></div>
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <svg class="lines" id="lines" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="status" id="game-status"></div>
+    <button class="btn-ghost" data-home>Leave game</button>
+  </section>
+
+  <!-- Winner -->
+  <section class="card hidden winner" id="screen-winner">
+    <div class="trophy" id="winner-emoji">🏆</div>
+    <h1 id="winner-title"></h1>
+    <div class="bingo-row" id="winner-bingo"></div>
+    <p class="sub" id="winner-sub"></p>
+    <button id="btn-rematch">Play Again</button>
+    <div class="status" id="winner-status"></div>
+    <button class="btn-ghost" data-home>Home</button>
+  </section>
+
+  <div class="foot">
+    Maan Bingo by Samit Maan (@MaanGames)<br>
+    <a href="/maan-bingo">About the app</a> &middot; <a href="/privacy-policy-maanbingo.html">Privacy Policy</a>
+  </div>
+</div>
+
+<script>
+"use strict";
+const DB = "https://maan-bingo-default-rtdb.asia-southeast1.firebasedatabase.app";
+const $ = id => document.getElementById(id);
+
+const LINES = [];
+for (let r = 0; r < 5; r++) LINES.push([0,1,2,3,4].map(c => r*5+c));
+for (let c = 0; c < 5; c++) LINES.push([0,1,2,3,4].map(r => r*5+c));
+LINES.push([0,6,12,18,24], [4,8,12,16,20]);
+
+let phase = "home";           // home | waiting | ready | game | winner
+let isHost = false;
+let myName = "", oppName = "Opponent";
+let roomCode = "";
+let myBoard = [], oppBoard = [];
+let myNextBoard = null, oppNextBoard = null;
+let cuts = new Set(), lastCut = null;
+let myReady = false, oppReady = false;
+let myRematch = false, oppRematch = false;
+let firstTurnHost = true, gameNumber = 1;
+let winnerIsMe = null, paused = false;
+let pollTimer = null, pollCount = 0;
+let lastOppSeenValue = 0, lastOppSeenChangeAt = Date.now();
+
+const randomBoard = () => {
+  const a = Array.from({length:25}, (_,i)=>i+1);
+  for (let i = a.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+};
+const myField  = n => (isHost ? "host" : "guest") + n;
+const oppField = n => (isHost ? "guest" : "host") + n;
+const parseBoard = s => {
+  const p = String(s||"").split(",").map(x=>parseInt(x,10)).filter(n=>n>=1&&n<=25);
+  return p.length === 25 ? p : [];
+};
+const completedLines = board => board.length===25 ? LINES.filter(l => l.every(i => cuts.has(board[i]))) : [];
+const turnIsHost = () => cuts.size % 2 === 0 ? firstTurnHost : !firstTurnHost;
+const isMyTurn = () => turnIsHost() === isHost;
+
+async function http(method, path, body) {
+  const res = await fetch(DB + path + ".json", {
+    method,
+    headers: body ? {"Content-Type":"application/json"} : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const text = await res.text();
+  return {status: res.status, text};
+}
+function patch(fields) {
+  if (!roomCode) return;
+  http("PATCH", "/rooms/" + roomCode, fields).catch(()=>{});
+}
+
+function show(screen) {
+  phase = screen;
+  ["home","waiting","ready","game","winner"].forEach(s =>
+    $("screen-"+s).classList.toggle("hidden", s !== screen));
+}
+function setStatus(id, msg, err) {
+  const el = $(id); el.textContent = msg || ""; el.classList.toggle("err", !!err);
+}
+function readName() {
+  myName = $("name").value.trim();
+  if (!myName) { setStatus("home-status", "Please enter your name first.", true); $("name").focus(); return false; }
+  try { localStorage.setItem("maanbingo-name", myName); } catch(e) {}
+  return true;
+}
+
+/* ---------- Create / Join (same room format as the Android app) ---------- */
+async function createGame() {
+  if (!readName()) return;
+  $("btn-create").disabled = true;
+  setStatus("home-status", "Creating your game…");
+  try {
+    let created = false, code = "";
+    for (let attempt = 0; attempt < 8 && !created; attempt++) {
+      code = String(100000 + Math.floor(Math.random()*900000));
+      const got = await http("GET", "/rooms/" + code);
+      if (got.status === 200 && (got.text === "null" || !got.text.trim())) {
+        const room = {
+          hostName: myName, guestName: "",
+          hostReady: false, guestReady: false,
+          hostBoard: "", guestBoard: "",
+          moves: "", gameNumber: 1, firstTurnHost: true,
+          hostRematch: false, guestRematch: false,
+          hostSeen: Date.now(), guestSeen: 0, createdAt: Date.now()
+        };
+        const put = await http("PUT", "/rooms/" + code, room);
+        if (put.status === 200) created = true;
+      }
+    }
+    if (!created) throw new Error("create failed");
+    isHost = true; roomCode = code; gameNumber = 1; firstTurnHost = true;
+    resetLocal();
+    $("room-code").textContent = code;
+    setStatus("waiting-status", "Waiting for your friend to join…");
+    show("waiting");
+    startPolling();
+  } catch(e) {
+    setStatus("home-status", "Could not create the game. Check your internet connection and try again.", true);
+  } finally { $("btn-create").disabled = false; }
+}
+
+async function joinGame() {
+  if (!readName()) return;
+  const code = $("join-code").value.trim();
+  if (code.length !== 6) { setStatus("home-status", "Enter the 6-digit join code.", true); return; }
+  $("btn-join").disabled = true;
+  setStatus("home-status", "Joining game…");
+  try {
+    const got = await http("GET", "/rooms/" + code);
+    if (got.status !== 200) throw new Error("server");
+    const room = JSON.parse(got.text || "null");
+    if (!room) { setStatus("home-status", "Game not found. Check the join code and try again.", true); return; }
+    if (room.guestName) { setStatus("home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
+    isHost = false; roomCode = code;
+    oppName = room.hostName || "Opponent";
+    gameNumber = room.gameNumber || 1;
+    firstTurnHost = room.firstTurnHost !== false;
+    resetLocal();
+    patch({guestName: myName, guestSeen: Date.now()});
+    showReady();
+    startPolling();
+  } catch(e) {
+    setStatus("home-status", "Could not reach the server. Check your internet connection and try again.", true);
+  } finally { $("btn-join").disabled = false; }
+}
+
+function resetLocal() {
+  myBoard = randomBoard(); oppBoard = [];
+  myNextBoard = null; oppNextBoard = null;
+  cuts = new Set(); lastCut = null;
+  myReady = false; oppReady = false;
+  myRematch = false; oppRematch = false;
+  winnerIsMe = null; paused = false;
+}
+
+/* ---------- Ready ---------- */
+function showReady() {
+  $("ready-vs").textContent = myName + "  vs  " + oppName;
+  const btn = $("btn-ready");
+  btn.disabled = myReady;
+  btn.textContent = myReady ? "Ready ✓" : "Ready";
+  setStatus("ready-status", myReady ? "Waiting for " + oppName + " to tap Ready…" : "");
+  show("ready");
+}
+$("btn-ready").addEventListener("click", () => {
+  myReady = true;
+  const fields = {}; fields[myField("Ready")] = true;
+  fields[myField("Board")] = myBoard.join(",");
+  fields[myField("Seen")] = Date.now();
+  patch(fields);
+  showReady();
+  maybeStart();
+});
+function maybeStart() {
+  if (phase === "ready" && myReady && oppReady && oppBoard.length === 25) startGame();
+  else if (phase === "ready" && oppReady && !myReady)
+    setStatus("ready-status", oppName + " is ready. Tap Ready to start.");
+}
+
+/* ---------- Game ---------- */
+function startGame() {
+  cuts = new Set(); lastCut = null; winnerIsMe = null; paused = false;
+  show("game");
+  renderGame();
+}
+function bingoHtml(name, count) {
+  const letters = "BINGO".split("").map((ch,i) =>
+    i < count ? '<span class="on">'+ch+"</span>" : "·").join(" ");
+  return name + " &nbsp;" + letters;
+}
+function renderGame() {
+  const mine = completedLines(myBoard), theirs = completedLines(oppBoard);
+  $("my-bingo").innerHTML = bingoHtml(myName, mine.length);
+  $("opp-bingo").innerHTML = bingoHtml(oppName, theirs.length);
+  const turn = $("turn");
+  if (paused) { turn.textContent = "Paused — waiting for " + oppName + "…"; turn.classList.add("wait"); }
+  else if (isMyTurn()) { turn.textContent = "Your turn — tap a number"; turn.classList.remove("wait"); }
+  else { turn.textContent = oppName + "'s turn"; turn.classList.add("wait"); }
+
+  const board = $("board");
+  board.innerHTML = "";
+  myBoard.forEach(n => {
+    const cell = document.createElement("button");
+    cell.className = "cell" + (cuts.has(n) ? " cut" : "") + (n === lastCut ? " last" : "");
+    cell.textContent = n;
+    cell.addEventListener("click", () => onTap(n));
+    board.appendChild(cell);
+  });
+  const svg = $("lines");
+  svg.innerHTML = mine.map(line => {
+    const a = line[0], b = line[4];
+    const x1 = (a%5)*20+10, y1 = Math.floor(a/5)*20+10;
+    const x2 = (b%5)*20+10, y2 = Math.floor(b/5)*20+10;
+    return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"/>';
+  }).join("");
+}
+function onTap(n) {
+  if (phase !== "game" || paused || cuts.has(n)) return;
+  if (!isMyTurn()) { setStatus("game-status", "Wait for your turn.", true); return; }
+  setStatus("game-status", "");
+  const newMoves = [...cuts, n].join(",");
+  applyCut(n, isHost);
+  const fields = {moves: newMoves}; fields[myField("Seen")] = Date.now();
+  patch(fields);
+}
+function applyCut(n, moverIsHost) {
+  if (n < 1 || n > 25 || cuts.has(n)) return;
+  cuts.add(n); lastCut = n;
+  if (phase === "game") renderGame();
+  checkWinner(moverIsHost);
+}
+function checkWinner(moverIsHost) {
+  const mine = completedLines(myBoard).length;
+  const theirs = completedLines(oppBoard).length;
+  if (mine < 5 && theirs < 5) return;
+  winnerIsMe = (mine >= 5 && theirs >= 5) ? (moverIsHost === isHost) : mine >= 5;
+  showWinner();
+}
+function showWinner() {
+  const iWon = winnerIsMe === true;
+  $("winner-emoji").textContent = iWon ? "🏆" : "🎲";
+  $("winner-title").textContent = (iWon ? myName : oppName) + " Wins — BINGO!";
+  $("winner-bingo").innerHTML = bingoHtml(myName, completedLines(myBoard).length) +
+    "<br>" + bingoHtml(oppName, completedLines(oppBoard).length);
+  $("winner-sub").textContent = iWon ? "Congratulations! You completed 5 lines first."
+                                     : oppName + " completed 5 lines first. Better luck next game!";
+  const btn = $("btn-rematch");
+  btn.disabled = myRematch;
+  btn.textContent = myRematch ? "Waiting for " + oppName + "…" : "Play Again";
+  setStatus("winner-status", (!myRematch && oppRematch) ? oppName + " wants to play again." : "");
+  show("winner");
+}
+$("btn-rematch").addEventListener("click", () => {
+  myRematch = true;
+  myNextBoard = randomBoard();
+  const fields = {}; fields[myField("Rematch")] = true;
+  fields[myField("Board")] = myNextBoard.join(",");
+  fields[myField("Seen")] = Date.now();
+  patch(fields);
+  showWinner();
+});
+function startRematch() {
+  if (myNextBoard) myBoard = myNextBoard;
+  if (oppNextBoard) oppBoard = oppNextBoard;
+  myNextBoard = null; oppNextBoard = null;
+  myRematch = false; oppRematch = false;
+  firstTurnHost = !firstTurnHost;
+  gameNumber++;
+  startGame();
+}
+
+/* ---------- Polling (same approach as the Android app) ---------- */
+function startPolling() {
+  stopPolling();
+  pollCount = 0; lastOppSeenValue = 0; lastOppSeenChangeAt = Date.now();
+  const tick = async () => {
+    if (!roomCode) return;
+    pollCount++;
+    try {
+      if (pollCount % 4 === 0) {
+        const f = {}; f[myField("Seen")] = Date.now();
+        await http("PATCH", "/rooms/" + roomCode, f);
+      }
+      const got = await http("GET", "/rooms/" + roomCode);
+      if (got.status === 200 && got.text && got.text !== "null")
+        applyRoomState(JSON.parse(got.text));
+    } catch(e) { /* keep polling */ }
+    pollTimer = setTimeout(tick, 900);
+  };
+  tick();
+}
+function stopPolling() { if (pollTimer) clearTimeout(pollTimer); pollTimer = null; }
+
+function applyRoomState(room) {
+  const theirName = room[oppField("Name")] || "";
+  if (theirName) oppName = theirName;
+
+  const oppSeen = room[oppField("Seen")] || 0;
+  if (oppSeen !== lastOppSeenValue) {
+    lastOppSeenValue = oppSeen;
+    lastOppSeenChangeAt = Date.now();
+    if (paused && phase === "game") {
+      paused = false; setStatus("game-status", ""); renderGame();
+    }
+  } else if (phase === "game" && oppSeen > 0 &&
+             Date.now() - lastOppSeenChangeAt > 15000 && !paused) {
+    paused = true; renderGame();
+    setStatus("game-status", "Connection lost. Waiting for " + oppName + " to reconnect…", true);
+  }
+
+  const roomGame = room.gameNumber || gameNumber;
+  const theirBoard = parseBoard(room[oppField("Board")]);
+  oppReady = !!room[oppField("Ready")];
+  oppRematch = !!room[oppField("Rematch")];
+
+  if (phase === "waiting") {
+    if (isHost && theirName) showReady();
+  } else if (phase === "ready") {
+    if (theirBoard.length === 25) oppBoard = theirBoard;
+    $("ready-vs").textContent = myName + "  vs  " + oppName;
+    maybeStart();
+  } else if (phase === "game") {
+    if (theirBoard.length === 25 && oppBoard.length !== 25) oppBoard = theirBoard;
+    const moves = String(room.moves || "").split(",")
+      .map(x => parseInt(x,10)).filter(n => n >= 1 && n <= 25);
+    for (const n of moves) {
+      if (!cuts.has(n)) {
+        applyCut(n, turnIsHost());
+        if (phase !== "game") break;
+      }
+    }
+    if (phase === "game") renderGame();
+  } else if (phase === "winner") {
+    if (theirBoard.length === 25) oppNextBoard = theirBoard;
+    if (roomGame > gameNumber) {
+      // Host reset the room for the rematch; adopt its settings.
+      // startRematch() flips firstTurnHost, so pre-flip to land on the room value.
+      firstTurnHost = room.firstTurnHost === false ? true : false;
+      gameNumber = roomGame - 1; // startRematch() increments it back
+      if (!myNextBoard) {
+        const mine = parseBoard(room[myField("Board")]);
+        myNextBoard = mine.length === 25 ? mine : randomBoard();
+      }
+      myRematch = false; oppRematch = false;
+      startRematch();
+    } else if (isHost && myRematch && oppRematch) {
+      patch({
+        moves: "", hostRematch: false, guestRematch: false,
+        hostReady: true, guestReady: true,
+        gameNumber: gameNumber + 1, firstTurnHost: !firstTurnHost,
+        hostSeen: Date.now()
+      });
+      startRematch();
+    } else {
+      showWinner();
+    }
+  }
+}
+
+/* ---------- Leave / share ---------- */
+function goHome() {
+  const code = roomCode;
+  stopPolling();
+  roomCode = "";
+  if (code) http("DELETE", "/rooms/" + code).catch(()=>{});
+  setStatus("home-status", "");
+  show("home");
+}
+document.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", goHome));
+$("btn-create").addEventListener("click", createGame);
+$("btn-join").addEventListener("click", joinGame);
+$("btn-share").addEventListener("click", async () => {
+  const text = "Play Maan Bingo with me! Open this link and join with code " + roomCode +
+               ": " + location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({title: "Maan Bingo", text});
+    else { await navigator.clipboard.writeText(text); setStatus("waiting-status", "Code copied. Send it to your friend."); }
+  } catch(e) { /* user cancelled */ }
+});
+$("join-code").addEventListener("input", e => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+try {
+  const saved = localStorage.getItem("maanbingo-name");
+  if (saved) $("name").value = saved;
+  const q = new URLSearchParams(location.search).get("code");
+  if (q) $("join-code").value = q.replace(/\D/g, "").slice(0, 6);
+} catch(e) {}
+</script>
+</body>
+</html>
