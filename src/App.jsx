@@ -8,6 +8,7 @@ import {
 
 import DigitalMandir from "./pages/DigitalMandir";
 import YouMustKnow from "./pages/YouMustKnow";
+import MaanBingo from "./pages/MaanBingo";
 
 import "./App.css";
 
@@ -97,6 +98,14 @@ function HomePage() {
             <span>📘 You Must Know</span>
             <span>→</span>
           </Link>
+
+          <Link
+            to="/maan-bingo"
+            className="appMenuBtn"
+          >
+            <span>🎲 Maan Bingo</span>
+            <span>→</span>
+          </Link>
         </div>
       </section>
 
@@ -168,6 +177,11 @@ function App() {
         <Route
           path="/you-must-know"
           element={<YouMustKnow />}
+        />
+
+        <Route
+          path="/maan-bingo"
+          element={<MaanBingo />}
         />
       </Routes>
     </Router>
