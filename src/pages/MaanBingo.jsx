@@ -35,7 +35,7 @@ export default function MaanBingo() {
         </ul>
 
         <a
-          href="https://drive.google.com/uc?export=download&id=1iS2qzkvcq5GiMbg8yURY3msbKoI67CVa"
+          href="https://drive.usercontent.google.com/download?id=1iS2qzkvcq5GiMbg8yURY3msbKoI67CVa&export=download&confirm=t"
           download
           className="downloadBtn"
         >
