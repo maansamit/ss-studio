@@ -704,7 +704,6 @@ function cbCapturable(opp) {
 }
 function cbHasMove(p) {
   if (cbToPlace[p] > 0) return cbBoard.some(v => v === 0);
-  if (cbPieces(p) === 3) return cbBoard.some(v => v === 0);   // flying
   return cbBoard.some((v,i) => v === p && CB_ADJ[i].some(j => cbBoard[j] === 0));
 }
 function cbEndTurn() {
@@ -737,7 +736,7 @@ function cbApply(action) {
   if ((m = /^M(\d+)-(\d+)$/.exec(action))) {
     const from = +m[1], to = +m[2];
     if (cbToPlace[me] > 0 || cbBoard[from] !== me || cbBoard[to] !== 0) return false;
-    if (cbPieces(me) !== 3 && !CB_ADJ[from].includes(to)) return false;
+    if (!CB_ADJ[from].includes(to)) return false;
     cbBoard[from] = 0; cbBoard[to] = me;
     if (cbInMill(to) && cbPieces(opp) > 0) cbPendingCapture = true; else cbEndTurn();
     return true;
@@ -848,7 +847,7 @@ function cbRender() {
   if (cbWinnerHost !== null) { turn.textContent = "Game over"; turn.classList.add("wait"); }
   else if (cbMyTurn() && cbPendingCapture) { turn.textContent = "Bhar ban gayi! Dusre ki ek goti maaro"; turn.classList.remove("wait"); }
   else if (cbMyTurn() && cbToPlace[me] > 0) { turn.textContent = "Aapki baari — goti rakho (" + cbToPlace[me] + " bachi)"; turn.classList.remove("wait"); }
-  else if (cbMyTurn()) { turn.textContent = cbPieces(me) === 3 ? "Aapki baari — goti kahin bhi uda sakte hain" : "Aapki baari — goti chalao"; turn.classList.remove("wait"); }
+  else if (cbMyTurn()) { turn.textContent = "Aapki baari — goti chalao"; turn.classList.remove("wait"); }
   else { turn.textContent = cbOppName + " ki baari"; turn.classList.add("wait"); }
 
   const hints = new Set();
@@ -856,8 +855,7 @@ function cbRender() {
     if (cbPendingCapture) cbCapturable(opp).forEach(i => hints.add(i));
     else if (cbToPlace[me] > 0) cbBoard.forEach((v,i) => { if (!v) hints.add(i); });
     else if (cbSelected !== null) {
-      if (cbPieces(me) === 3) cbBoard.forEach((v,i) => { if (!v) hints.add(i); });
-      else CB_ADJ[cbSelected].forEach(i => { if (!cbBoard[i]) hints.add(i); });
+      CB_ADJ[cbSelected].forEach(i => { if (!cbBoard[i]) hints.add(i); });
     }
   }
   const lines = '<svg viewBox="0 0 100 100" preserveAspectRatio="none">' +
@@ -1013,9 +1011,7 @@ function cbLegalActions() {
   if (cbToPlace[me] > 0) { cbBoard.forEach((v,i) => { if (!v) acts.push("P" + i); }); return acts; }
   cbBoard.forEach((v,i) => {
     if (v !== me) return;
-    const dests = cbPieces(me) === 3
-      ? cbBoard.map((w,j) => w ? -1 : j).filter(j => j >= 0)
-      : CB_ADJ[i].filter(j => !cbBoard[j]);
+    const dests = CB_ADJ[i].filter(j => !cbBoard[j]);
     dests.forEach(j => acts.push("M" + i + "-" + j));
   });
   return acts;
