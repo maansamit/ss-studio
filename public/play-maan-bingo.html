@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Maan Bingo — Play Online | @MaanGames</title>
+<title>Maan Games — Maan Bingo & Char Bhar | @MaanGames</title>
 <meta name="description" content="Play Maan Bingo online in your browser. 2-player Bingo by Samit Maan (@MaanGames). Create a room, share the code, and play with a friend on any phone.">
 <meta name="theme-color" content="#0b1e3a">
 <link rel="icon" href="/favicon.svg">
@@ -79,6 +79,32 @@
   .winner h1{font-size:27px}
   .foot{text-align:center;color:rgba(255,255,255,.75);font-size:13px;margin-top:16px;line-height:1.6}
   .foot a{color:var(--gold);text-decoration:none}
+
+  .splash{position:fixed;inset:0;background:linear-gradient(160deg,#0b1e3a,#0a3d3a);color:#fff;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:50;
+    transition:opacity .5s;text-align:center;padding:20px}
+  .splash.hide{opacity:0;pointer-events:none}
+  .splash .big{font-size:52px;font-weight:800}
+  .splash .big span{color:var(--gold)}
+  .splash .small{opacity:.85;margin-top:8px;font-size:16px}
+  .game-card{display:block;width:100%;text-align:left;background:#f4f8fc;border:2px solid var(--border);
+    border-radius:16px;padding:18px;margin-top:14px;cursor:pointer;color:var(--ink)}
+  .game-card:active{transform:scale(.99)}
+  .game-card .t{font-size:23px;font-weight:800;color:var(--navy)}
+  .game-card .d{font-size:15px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .cb-wrap{position:relative;width:100%;aspect-ratio:1/1;margin-top:8px}
+  .cb-wrap svg{position:absolute;inset:0;width:100%;height:100%}
+  .cb-wrap svg line,.cb-wrap svg rect{stroke:#8aa3bf;stroke-width:1.6;fill:none}
+  .cb-point{position:absolute;width:13%;height:13%;transform:translate(-50%,-50%);border-radius:50%;
+    border:0;background:transparent;cursor:pointer;padding:0;margin:0}
+  .cb-point .dot{position:absolute;inset:38%;border-radius:50%;background:#8aa3bf}
+  .cb-point .piece{position:absolute;inset:12%;border-radius:50%;box-shadow:0 3px 8px rgba(0,0,0,.3);
+    border:3px solid rgba(255,255,255,.85)}
+  .cb-point.mine .piece{background:var(--teal)}
+  .cb-point.opp .piece{background:var(--gold)}
+  .cb-point.sel .piece{outline:4px solid var(--red);outline-offset:1px}
+  .cb-point.hint .dot{background:var(--teal);inset:30%}
+  .cb-counts{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--navy);margin-top:6px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -89,8 +115,31 @@
     <div class="by">@MaanGames &middot; developed by Samit Maan</div>
   </div>
 
+
+  <div class="splash" id="splash">
+    <div class="big">@Maan<span>Games</span></div>
+    <div class="small">developed by Samit Maan</div>
+  </div>
+
+  <!-- Games menu -->
+  <section class="card" id="screen-menu">
+    <h1>Choose Your Game</h1>
+    <p class="sub">Dost ke saath online khelo. Ek banda game banayega, dusra code se join karega.</p>
+    <label for="menu-name">Your name</label>
+    <input id="menu-name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="name">
+    <button class="game-card" id="choose-bingo">
+      <div class="t">🎲 Maan Bingo</div>
+      <div class="d">2-player Bingo — baari-baari number cut karo, 5 line banane wala jeetega.</div>
+    </button>
+    <button class="game-card" id="choose-charbhar">
+      <div class="t">⚫ Char Bhar (Nau Goti)</div>
+      <div class="d">Gaav wala 9-9 goti ka khel — bhar banao aur dusre ki goti maaro.</div>
+    </button>
+    <div class="status" id="menu-status"></div>
+  </section>
+
   <!-- Home -->
-  <section class="card" id="screen-home">
+  <section class="card hidden" id="screen-home">
     <h1>Play Online</h1>
     <p class="sub">2-player Bingo. Create a game and share the code, or join your friend's game. Works with the Maan Bingo Android app too.</p>
     <label for="name">Your name</label>
@@ -101,6 +150,7 @@
     <input id="join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
     <button id="btn-join" class="btn-navy">Join Game</button>
     <div class="status" id="home-status"></div>
+    <button class="btn-ghost" data-menu>← All Games</button>
   </section>
 
   <!-- Host waiting -->
@@ -147,6 +197,55 @@
     <button class="btn-ghost" data-home>Home</button>
   </section>
 
+
+  <!-- Char Bhar home -->
+  <section class="card hidden" id="screen-cb-home">
+    <h1>Char Bhar</h1>
+    <p class="sub">9-9 goti wala gaav ka khel. Bhar (ek line me 3 goti) banao aur dusre ki goti maaro. Bhar me padi goti nahi mar sakti.</p>
+    <button id="cb-create">Create Game</button>
+    <div class="or">OR JOIN A GAME</div>
+    <label for="cb-join-code">Join code</label>
+    <input id="cb-join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
+    <button id="cb-join" class="btn-navy">Join Game</button>
+    <div class="status" id="cb-home-status"></div>
+    <button class="btn-ghost" data-menu>← All Games</button>
+  </section>
+
+  <section class="card hidden" id="screen-cb-waiting">
+    <h1>Game Created</h1>
+    <p class="sub">Share this join code with your friend:</p>
+    <div class="code" id="cb-room-code"></div>
+    <button id="cb-share" class="btn-navy">Share Code</button>
+    <div class="status" id="cb-waiting-status">Waiting for your friend to join&hellip;</div>
+    <button class="btn-ghost" data-cb-home>Cancel</button>
+  </section>
+
+  <section class="card hidden" id="screen-cb-ready">
+    <h1>Ready to Play?</h1>
+    <div class="vs" id="cb-ready-vs"></div>
+    <p class="sub">Both players tap Ready to start the game.</p>
+    <button id="cb-ready-btn">Ready</button>
+    <div class="status" id="cb-ready-status"></div>
+    <button class="btn-ghost" data-cb-home>Leave</button>
+  </section>
+
+  <section class="card hidden" id="screen-cb-game">
+    <div class="cb-counts"><span id="cb-my-count"></span><span id="cb-opp-count"></span></div>
+    <div class="turn" id="cb-turn"></div>
+    <div class="cb-wrap" id="cb-board"></div>
+    <div class="status" id="cb-game-status"></div>
+    <button class="btn-ghost" data-cb-home>Leave game</button>
+  </section>
+
+  <section class="card hidden winner" id="screen-cb-winner">
+    <div class="trophy" id="cb-winner-emoji">🏆</div>
+    <h1 id="cb-winner-title"></h1>
+    <p class="sub" id="cb-winner-sub"></p>
+    <button id="cb-rematch">Play Again</button>
+    <div class="status" id="cb-winner-status"></div>
+    <button class="btn-ghost" data-cb-home>All Games</button>
+  </section>
+
   <div class="foot">
     Maan Bingo by Samit Maan (@MaanGames)<br>
     <a href="/maan-bingo">About the app</a> &middot; <a href="/privacy-policy-maanbingo.html">Privacy Policy</a>
@@ -163,7 +262,7 @@ for (let r = 0; r < 5; r++) LINES.push([0,1,2,3,4].map(c => r*5+c));
 for (let c = 0; c < 5; c++) LINES.push([0,1,2,3,4].map(r => r*5+c));
 LINES.push([0,6,12,18,24], [4,8,12,16,20]);
 
-let phase = "home";           // home | waiting | ready | game | winner
+let phase = "menu";           // home | waiting | ready | game | winner
 let isHost = false;
 let myName = "", oppName = "Opponent";
 let roomCode = "";
@@ -208,13 +307,14 @@ function patch(fields) {
 
 function show(screen) {
   phase = screen;
-  ["home","waiting","ready","game","winner"].forEach(s =>
+  ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner"].forEach(s =>
     $("screen-"+s).classList.toggle("hidden", s !== screen));
 }
 function setStatus(id, msg, err) {
   const el = $(id); el.textContent = msg || ""; el.classList.toggle("err", !!err);
 }
 function readName() {
+  if (!$("name").value.trim() && $("menu-name").value.trim()) $("name").value = $("menu-name").value.trim();
   myName = $("name").value.trim();
   if (!myName) { setStatus("home-status", "Please enter your name first.", true); $("name").focus(); return false; }
   try { localStorage.setItem("maanbingo-name", myName); } catch(e) {}
@@ -501,7 +601,7 @@ function goHome() {
   roomCode = "";
   if (code) http("DELETE", "/rooms/" + code).catch(()=>{});
   setStatus("home-status", "");
-  show("home");
+  show("menu");
 }
 document.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", goHome));
 $("btn-create").addEventListener("click", createGame);
@@ -517,6 +617,339 @@ $("btn-share").addEventListener("click", async () => {
 $("join-code").addEventListener("input", e => {
   e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
 });
+
+/* ================= Char Bhar (Nau Goti / Nine Men's Morris) ================= */
+// CB-LOGIC-START
+const CB_MILLS = [[0,1,2],[3,4,5],[6,7,8],[9,10,11],[12,13,14],[15,16,17],[18,19,20],[21,22,23],
+  [0,9,21],[3,10,18],[6,11,15],[1,4,7],[16,19,22],[8,12,17],[5,13,20],[2,14,23]];
+const CB_ADJ = {0:[1,9],1:[0,2,4],2:[1,14],3:[4,10],4:[1,3,5,7],5:[4,13],6:[7,11],7:[4,6,8],
+  8:[7,12],9:[0,10,21],10:[3,9,11,18],11:[6,10,15],12:[8,13,17],13:[5,12,14,20],14:[2,13,23],
+  15:[11,16],16:[15,17,19],17:[12,16],18:[10,19],19:[16,18,20,22],20:[13,19],21:[9,22],
+  22:[19,21,23],23:[14,22]};
+let cbBoard, cbToPlace, cbTurnHost, cbPendingCapture, cbWinnerHost, cbFirstHost;
+function cbResetState(firstHost) {
+  cbBoard = Array(24).fill(0);           // 0 empty, 1 host, 2 guest
+  cbToPlace = {1:9, 2:9};
+  cbFirstHost = firstHost;
+  cbTurnHost = firstHost;
+  cbPendingCapture = false;
+  cbWinnerHost = null;
+}
+const cbPlayer = host => host ? 1 : 2;
+const cbPieces = p => cbBoard.filter(v => v === p).length;
+const cbInMill = pos => CB_MILLS.some(m => m.includes(pos) &&
+  cbBoard[pos] !== 0 && m.every(i => cbBoard[i] === cbBoard[pos]));
+function cbCapturable(opp) {
+  const pieces = cbBoard.map((v,i)=>v===opp?i:-1).filter(i=>i>=0);
+  const outside = pieces.filter(i => !cbInMill(i));
+  return outside.length ? outside : pieces;   // all in mills -> mill piece can be taken
+}
+function cbHasMove(p) {
+  if (cbToPlace[p] > 0) return cbBoard.some(v => v === 0);
+  if (cbPieces(p) === 3) return cbBoard.some(v => v === 0);   // flying
+  return cbBoard.some((v,i) => v === p && CB_ADJ[i].some(j => cbBoard[j] === 0));
+}
+function cbEndTurn() {
+  cbPendingCapture = false;
+  cbTurnHost = !cbTurnHost;
+  const next = cbPlayer(cbTurnHost), opp = cbPlayer(!cbTurnHost);
+  if (cbToPlace[next] === 0 && cbPieces(next) < 3) cbWinnerHost = !cbTurnHost;
+  else if (!cbHasMove(next)) cbWinnerHost = !cbTurnHost;
+}
+// action: "P<pos>" place, "M<from>-<to>" move, "X<pos>" capture. Actor is current turn player.
+function cbApply(action) {
+  if (cbWinnerHost !== null) return false;
+  const me = cbPlayer(cbTurnHost), opp = cbPlayer(!cbTurnHost);
+  let m;
+  if (cbPendingCapture) {
+    m = /^X(\d+)$/.exec(action); if (!m) return false;
+    const pos = +m[1];
+    if (!cbCapturable(opp).includes(pos)) return false;
+    cbBoard[pos] = 0;
+    cbEndTurn();
+    return true;
+  }
+  if ((m = /^P(\d+)$/.exec(action))) {
+    const pos = +m[1];
+    if (cbToPlace[me] <= 0 || cbBoard[pos] !== 0) return false;
+    cbBoard[pos] = me; cbToPlace[me]--;
+    if (cbInMill(pos) && cbPieces(opp) > 0) cbPendingCapture = true; else cbEndTurn();
+    return true;
+  }
+  if ((m = /^M(\d+)-(\d+)$/.exec(action))) {
+    const from = +m[1], to = +m[2];
+    if (cbToPlace[me] > 0 || cbBoard[from] !== me || cbBoard[to] !== 0) return false;
+    if (cbPieces(me) !== 3 && !CB_ADJ[from].includes(to)) return false;
+    cbBoard[from] = 0; cbBoard[to] = me;
+    if (cbInMill(to) && cbPieces(opp) > 0) cbPendingCapture = true; else cbEndTurn();
+    return true;
+  }
+  return false;
+}
+// CB-LOGIC-END
+
+let cbIsHost = false, cbRoomKey = "", cbCode = "", cbOppName = "Opponent";
+let cbMyReady = false, cbOppReady = false, cbMyRematch = false, cbOppRematch = false;
+let cbGameNumber = 1, cbMoves = [], cbSelected = null;
+let cbPollTimer = null, cbPollCount = 0;
+const cbMyPlayer = () => cbPlayer(cbIsHost);
+const cbMyTurn = () => cbTurnHost === cbIsHost;
+function cbPatch(fields) { if (cbRoomKey) http("PATCH", "/rooms/" + cbRoomKey, fields).catch(()=>{}); }
+function cbReadName() {
+  myName = $("menu-name").value.trim() || $("name").value.trim();
+  if (!myName) { setStatus("menu-status", "Please enter your name first.", true); $("menu-name").focus(); return false; }
+  $("menu-name").value = myName; $("name").value = myName;
+  try { localStorage.setItem("maanbingo-name", myName); } catch(e) {}
+  return true;
+}
+async function cbCreate() {
+  if (!cbReadName()) { show("menu"); return; }
+  $("cb-create").disabled = true;
+  setStatus("cb-home-status", "Creating your game…");
+  try {
+    let created = false, code = "";
+    for (let a = 0; a < 8 && !created; a++) {
+      code = String(100000 + Math.floor(Math.random()*900000));
+      const got = await http("GET", "/rooms/CB" + code);
+      if (got.status === 200 && (got.text === "null" || !got.text.trim())) {
+        const room = {game:"charbhar", hostName:myName, guestName:"",
+          hostReady:false, guestReady:false, moves:"", gameNumber:1, firstTurnHost:true,
+          hostRematch:false, guestRematch:false,
+          hostSeen:Date.now(), guestSeen:0, createdAt:Date.now()};
+        const put = await http("PUT", "/rooms/CB" + code, room);
+        if (put.status === 200) created = true;
+      }
+    }
+    if (!created) throw new Error("create");
+    cbIsHost = true; cbCode = code; cbRoomKey = "CB" + code; cbGameNumber = 1;
+    cbResetLocal(true);
+    $("cb-room-code").textContent = code;
+    setStatus("cb-waiting-status", "Waiting for your friend to join…");
+    show("cb-waiting"); cbStartPolling();
+  } catch(e) {
+    setStatus("cb-home-status", "Could not create the game. Check your internet and try again.", true);
+  } finally { $("cb-create").disabled = false; }
+}
+async function cbJoin() {
+  if (!cbReadName()) { show("menu"); return; }
+  const code = $("cb-join-code").value.trim();
+  if (code.length !== 6) { setStatus("cb-home-status", "Enter the 6-digit join code.", true); return; }
+  $("cb-join").disabled = true;
+  setStatus("cb-home-status", "Joining game…");
+  try {
+    const got = await http("GET", "/rooms/CB" + code);
+    if (got.status !== 200) throw new Error("server");
+    const room = JSON.parse(got.text || "null");
+    if (!room || room.game !== "charbhar") { setStatus("cb-home-status", "Game not found. Check the join code and try again.", true); return; }
+    if (room.guestName) { setStatus("cb-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
+    cbIsHost = false; cbCode = code; cbRoomKey = "CB" + code;
+    cbOppName = room.hostName || "Opponent";
+    cbGameNumber = room.gameNumber || 1;
+    cbResetLocal(room.firstTurnHost !== false);
+    cbPatch({guestName:myName, guestSeen:Date.now()});
+    cbShowReady(); cbStartPolling();
+  } catch(e) {
+    setStatus("cb-home-status", "Could not reach the server. Check your internet and try again.", true);
+  } finally { $("cb-join").disabled = false; }
+}
+function cbResetLocal(firstHost) {
+  cbResetState(firstHost);
+  cbMoves = []; cbSelected = null;
+  cbMyReady = false; cbOppReady = false; cbMyRematch = false; cbOppRematch = false;
+}
+function cbShowReady() {
+  $("cb-ready-vs").textContent = myName + "  vs  " + cbOppName;
+  const btn = $("cb-ready-btn");
+  btn.disabled = cbMyReady;
+  btn.textContent = cbMyReady ? "Ready ✓" : "Ready";
+  setStatus("cb-ready-status", cbMyReady ? "Waiting for " + cbOppName + " to tap Ready…" : "");
+  show("cb-ready");
+}
+$("cb-ready-btn").addEventListener("click", () => {
+  cbMyReady = true;
+  const f = {}; f[(cbIsHost?"host":"guest")+"Ready"] = true;
+  f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
+  cbPatch(f); cbShowReady(); cbMaybeStart();
+});
+function cbMaybeStart() {
+  if (phase === "cb-ready" && cbMyReady && cbOppReady) { show("cb-game"); cbRender(); }
+  else if (phase === "cb-ready" && cbOppReady && !cbMyReady)
+    setStatus("cb-ready-status", cbOppName + " is ready. Tap Ready to start.");
+}
+const CB_XY = [[0,0],[3,0],[6,0],[1,1],[3,1],[5,1],[2,2],[3,2],[4,2],[0,3],[1,3],[2,3],
+  [4,3],[5,3],[6,3],[2,4],[3,4],[4,4],[1,5],[3,5],[5,5],[0,6],[3,6],[6,6]];
+function cbRender() {
+  const me = cbMyPlayer(), opp = cbPlayer(!cbIsHost);
+  $("cb-my-count").textContent = "🟢 " + myName + ": " + cbPieces(me) + " goti" +
+    (cbToPlace[me] ? " (+" + cbToPlace[me] + " rakhni hain)" : "");
+  $("cb-opp-count").textContent = "🟡 " + cbOppName + ": " + cbPieces(opp) + " goti" +
+    (cbToPlace[opp] ? " (+" + cbToPlace[opp] + ")" : "");
+  const turn = $("cb-turn");
+  if (cbWinnerHost !== null) { turn.textContent = "Game over"; turn.classList.add("wait"); }
+  else if (cbMyTurn() && cbPendingCapture) { turn.textContent = "Bhar ban gayi! Dusre ki ek goti maaro"; turn.classList.remove("wait"); }
+  else if (cbMyTurn() && cbToPlace[me] > 0) { turn.textContent = "Aapki baari — goti rakho (" + cbToPlace[me] + " bachi)"; turn.classList.remove("wait"); }
+  else if (cbMyTurn()) { turn.textContent = cbPieces(me) === 3 ? "Aapki baari — goti kahin bhi uda sakte hain" : "Aapki baari — goti chalao"; turn.classList.remove("wait"); }
+  else { turn.textContent = cbOppName + " ki baari"; turn.classList.add("wait"); }
+
+  const hints = new Set();
+  if (cbMyTurn() && cbWinnerHost === null) {
+    if (cbPendingCapture) cbCapturable(opp).forEach(i => hints.add(i));
+    else if (cbToPlace[me] > 0) cbBoard.forEach((v,i) => { if (!v) hints.add(i); });
+    else if (cbSelected !== null) {
+      if (cbPieces(me) === 3) cbBoard.forEach((v,i) => { if (!v) hints.add(i); });
+      else CB_ADJ[cbSelected].forEach(i => { if (!cbBoard[i]) hints.add(i); });
+    }
+  }
+  const lines = '<svg viewBox="0 0 100 100" preserveAspectRatio="none">' +
+    '<rect x="7" y="7" width="86" height="86"/><rect x="21" y="21" width="58" height="58"/>' +
+    '<rect x="36" y="36" width="28" height="28"/>' +
+    '<line x1="50" y1="7" x2="50" y2="36"/><line x1="50" y1="64" x2="50" y2="93"/>' +
+    '<line x1="7" y1="50" x2="36" y2="50"/><line x1="64" y1="50" x2="93" y2="50"/></svg>';
+  const board = $("cb-board");
+  board.innerHTML = lines;
+  CB_XY.forEach(([gx,gy], i) => {
+    const b = document.createElement("button");
+    b.className = "cb-point" + (cbBoard[i] === me ? " mine" : cbBoard[i] === opp ? " opp" : "") +
+      (cbSelected === i ? " sel" : "") + (hints.has(i) ? " hint" : "");
+    b.style.left = (7 + gx * 86/6) + "%";
+    b.style.top = (7 + gy * 86/6) + "%";
+    b.innerHTML = cbBoard[i] ? '<span class="piece"></span>' : '<span class="dot"></span>';
+    b.addEventListener("click", () => cbTap(i));
+    board.appendChild(b);
+  });
+}
+function cbDoAction(action) {
+  if (!cbApply(action)) return false;
+  cbMoves.push(action); cbSelected = null;
+  const f = {moves: cbMoves.join(",")};
+  f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
+  cbPatch(f);
+  if (cbWinnerHost !== null) cbShowWinner(); else cbRender();
+  return true;
+}
+function cbTap(pos) {
+  if (phase !== "cb-game" || cbWinnerHost !== null) return;
+  if (!cbMyTurn()) { setStatus("cb-game-status", cbOppName + " ki baari hai, intezaar kijiye.", true); return; }
+  setStatus("cb-game-status", "");
+  const me = cbMyPlayer();
+  if (cbPendingCapture) {
+    if (!cbDoAction("X" + pos))
+      setStatus("cb-game-status", "Bhar me padi goti nahi mar sakti. Bahar wali goti chunein.", true);
+    return;
+  }
+  if (cbToPlace[me] > 0) { cbDoAction("P" + pos); return; }
+  if (cbBoard[pos] === me) { cbSelected = cbSelected === pos ? null : pos; cbRender(); return; }
+  if (cbSelected !== null && cbBoard[pos] === 0) {
+    if (!cbDoAction("M" + cbSelected + "-" + pos))
+      setStatus("cb-game-status", "Goti sirf paas wali khaali jagah par chal sakti hai.", true);
+  }
+}
+function cbShowWinner() {
+  const iWon = cbWinnerHost === cbIsHost;
+  $("cb-winner-emoji").textContent = iWon ? "🏆" : "⚫";
+  $("cb-winner-title").textContent = (iWon ? myName : cbOppName) + " jeet gaya!";
+  $("cb-winner-sub").textContent = iWon ? "Badhaai ho! Aapne Char Bhar jeet liya."
+                                        : cbOppName + " ne game jeet liya. Ek aur game khelein?";
+  const btn = $("cb-rematch");
+  btn.disabled = cbMyRematch;
+  btn.textContent = cbMyRematch ? "Waiting for " + cbOppName + "…" : "Play Again";
+  setStatus("cb-winner-status", (!cbMyRematch && cbOppRematch) ? cbOppName + " phir khelna chahta hai." : "");
+  show("cb-winner");
+}
+$("cb-rematch").addEventListener("click", () => {
+  cbMyRematch = true;
+  const f = {}; f[(cbIsHost?"host":"guest")+"Rematch"] = true;
+  f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
+  cbPatch(f); cbShowWinner();
+});
+function cbStartRematch(firstHost) {
+  cbGameNumber++;
+  cbResetState(firstHost);
+  cbMoves = []; cbSelected = null;
+  cbMyRematch = false; cbOppRematch = false;
+  show("cb-game"); cbRender();
+}
+function cbStartPolling() {
+  cbStopPolling(); cbPollCount = 0;
+  const tick = async () => {
+    if (!cbRoomKey) return;
+    cbPollCount++;
+    try {
+      if (cbPollCount % 4 === 0) {
+        const f = {}; f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
+        await http("PATCH", "/rooms/" + cbRoomKey, f);
+      }
+      const got = await http("GET", "/rooms/" + cbRoomKey);
+      if (got.status === 200 && got.text && got.text !== "null")
+        cbApplyRoom(JSON.parse(got.text));
+    } catch(e) { /* keep polling */ }
+    cbPollTimer = setTimeout(tick, 900);
+  };
+  tick();
+}
+function cbStopPolling() { if (cbPollTimer) clearTimeout(cbPollTimer); cbPollTimer = null; }
+function cbApplyRoom(room) {
+  const theirName = room[(cbIsHost?"guest":"host")+"Name"] || "";
+  if (theirName) cbOppName = theirName;
+  cbOppReady = !!room[(cbIsHost?"guest":"host")+"Ready"];
+  cbOppRematch = !!room[(cbIsHost?"guest":"host")+"Rematch"];
+  const roomGame = room.gameNumber || cbGameNumber;
+
+  if (phase === "cb-waiting") {
+    if (cbIsHost && theirName) cbShowReady();
+  } else if (phase === "cb-ready") {
+    $("cb-ready-vs").textContent = myName + "  vs  " + cbOppName;
+    cbMaybeStart();
+  } else if (phase === "cb-game") {
+    const moves = String(room.moves || "").split(",").filter(Boolean);
+    for (let i = cbMoves.length; i < moves.length; i++) {
+      if (cbApply(moves[i])) cbMoves.push(moves[i]); else break;
+      if (cbWinnerHost !== null) break;
+    }
+    if (cbWinnerHost !== null) cbShowWinner(); else cbRender();
+  } else if (phase === "cb-winner") {
+    if (roomGame > cbGameNumber) {
+      cbGameNumber = roomGame - 1;
+      cbStartRematch(room.firstTurnHost !== false);
+    } else if (cbIsHost && cbMyRematch && cbOppRematch) {
+      const newFirst = !cbFirstHost;
+      cbPatch({moves:"", hostRematch:false, guestRematch:false,
+        hostReady:true, guestReady:true, gameNumber:cbGameNumber+1,
+        firstTurnHost:newFirst, hostSeen:Date.now()});
+      cbStartRematch(newFirst);
+    } else cbShowWinner();
+  }
+}
+function cbGoHome() {
+  const key = cbRoomKey;
+  cbStopPolling(); cbRoomKey = ""; cbCode = "";
+  if (key) http("DELETE", "/rooms/" + key).catch(()=>{});
+  show("menu");
+}
+$("cb-create").addEventListener("click", cbCreate);
+$("cb-join").addEventListener("click", cbJoin);
+$("cb-join-code").addEventListener("input", e => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+$("cb-share").addEventListener("click", async () => {
+  const text = "Mere saath Char Bhar (Nau Goti) khelo! Link kholo aur code " + cbCode +
+               " se join karo: " + location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({title:"Char Bhar", text});
+    else { await navigator.clipboard.writeText(text); setStatus("cb-waiting-status", "Code copied. Send it to your friend."); }
+  } catch(e) { /* cancelled */ }
+});
+document.querySelectorAll("[data-cb-home]").forEach(b => b.addEventListener("click", cbGoHome));
+document.querySelectorAll("[data-menu]").forEach(b => b.addEventListener("click", () => show("menu")));
+$("choose-bingo").addEventListener("click", () => { if (cbReadName()) show("home"); });
+$("choose-charbhar").addEventListener("click", () => { if (cbReadName()) show("cb-home"); });
+setTimeout(() => $("splash").classList.add("hide"), 1400);
+$("splash").addEventListener("click", () => $("splash").classList.add("hide"));
+try {
+  const savedName = localStorage.getItem("maanbingo-name");
+  if (savedName) $("menu-name").value = savedName;
+} catch(e) {}
+
 try {
   const saved = localStorage.getItem("maanbingo-name");
   if (saved) $("name").value = saved;
