@@ -14,7 +14,7 @@
     --card:#ffffff; --bg:#eef3f9; --border:#c7d5e8; --cut:#d9f0ee;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0}
+  html,body{margin:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:0}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     background:linear-gradient(160deg,#0b1e3a 0%,#12294d 45%,#0a3d3a 100%);
@@ -95,15 +95,16 @@
   .cb-wrap{position:relative;width:100%;aspect-ratio:1/1;margin-top:8px}
   .cb-wrap svg{position:absolute;inset:0;width:100%;height:100%}
   .cb-wrap svg line,.cb-wrap svg rect{stroke:#8aa3bf;stroke-width:1.6;fill:none}
-  .cb-point{position:absolute;width:13%;height:13%;transform:translate(-50%,-50%);border-radius:50%;
+  .cb-point{position:absolute;width:15%;height:15%;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transform:translate(-50%,-50%);border-radius:50%;
     border:0;background:transparent;cursor:pointer;padding:0;margin:0}
-  .cb-point .dot{position:absolute;inset:38%;border-radius:50%;background:#8aa3bf}
+  .cb-point .dot{position:absolute;inset:40%;border-radius:50%;background:#5b6b7d}
   .cb-point .piece{position:absolute;inset:12%;border-radius:50%;box-shadow:0 3px 8px rgba(0,0,0,.3);
     border:3px solid rgba(255,255,255,.85)}
   .cb-point.mine .piece{background:var(--teal)}
   .cb-point.opp .piece{background:var(--gold)}
   .cb-point.sel .piece{outline:4px solid var(--red);outline-offset:1px}
-  .cb-point.hint .dot{background:var(--teal);inset:30%}
+  .cb-point.hint .dot{background:#fff;inset:32%;border:3px solid var(--gold)}
+  .cb-point.hint.opp .piece{outline:4px solid var(--red);outline-offset:1px}
   .cb-counts{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--navy);margin-top:6px}
   .hidden{display:none!important}
 </style>
@@ -662,7 +663,7 @@ function scheduleBotMove() {
   botTimer = setTimeout(() => {
     if (!botMode || phase !== "game" || isMyTurn() || winnerIsMe !== null) return;
     applyCut(botChooseNumber(), false);
-  }, 800 + Math.random() * 700);
+  }, 400 + Math.random() * 300);
 }
 function startBotGame() {
   if (!readName()) return;
@@ -1047,7 +1048,7 @@ function cbSearch(depth, alpha, beta) {
 }
 function cbBotChoose() {
   const acts = cbLegalActions();
-  const depth = cbToPlace[2] > 0 ? 3 : 4;
+  const depth = cbToPlace[2] > 0 ? 2 : 3;
   let best = -Infinity, options = [];
   for (const a of acts) {
     const sn = cbSnapshot();
@@ -1065,7 +1066,7 @@ function cbScheduleBot() {
     if (!cbBotMode || phase !== "cb-game" || cbMyTurn() || cbWinnerHost !== null) return;
     const action = cbBotChoose();
     if (action) cbDoAction(action);
-  }, 700 + Math.random() * 600);
+  }, 300 + Math.random() * 250);
 }
 function cbStartBotGame() {
   if (!cbReadName()) { show("menu"); return; }
