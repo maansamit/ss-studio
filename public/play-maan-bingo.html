@@ -125,16 +125,16 @@
   <!-- Games menu -->
   <section class="card" id="screen-menu">
     <h1>Choose Your Game</h1>
-    <p class="sub">Dost ke saath online khelo. Ek banda game banayega, dusra code se join karega.</p>
+    <p class="sub">Play online with a friend. One player creates the game, the other joins with the code.</p>
     <label for="menu-name">Your name</label>
     <input id="menu-name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="name">
     <button class="game-card" id="choose-bingo">
       <div class="t">🎲 Maan Bingo</div>
-      <div class="d">2-player Bingo — baari-baari number cut karo, 5 line banane wala jeetega.</div>
+      <div class="d">2-player Bingo — take turns cutting numbers. First to complete 5 lines wins.</div>
     </button>
     <button class="game-card" id="choose-charbhar">
       <div class="t">⚫ Char Bhar (Nau Goti)</div>
-      <div class="d">Gaav wala 9-9 goti ka khel — bhar banao aur dusre ki goti maaro.</div>
+      <div class="d">The classic 9-9 pieces game — make a row of 3 and capture your opponent's piece.</div>
     </button>
     <div class="status" id="menu-status"></div>
   </section>
@@ -146,7 +146,7 @@
     <label for="name">Your name</label>
     <input id="name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="name">
     <button id="btn-create">Create Game</button>
-    <button id="btn-bot" class="btn-navy">🤖 Play vs Bot (Akela khelo)</button>
+    <button id="btn-bot" class="btn-navy">🤖 Play vs Bot</button>
     <div class="or">OR JOIN A GAME</div>
     <label for="join-code">Join code</label>
     <input id="join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
@@ -203,9 +203,9 @@
   <!-- Char Bhar home -->
   <section class="card hidden" id="screen-cb-home">
     <h1>Char Bhar</h1>
-    <p class="sub">9-9 goti wala gaav ka khel. Bhar (ek line me 3 goti) banao aur dusre ki goti maaro. Bhar me padi goti nahi mar sakti.</p>
+    <p class="sub">Each player has 9 pieces. Make a row of 3 to capture one of your opponent's pieces. A piece inside a completed row cannot be captured.</p>
     <button id="cb-create">Create Game</button>
-    <button id="cb-bot" class="btn-navy">🤖 Play vs Bot (Akela khelo)</button>
+    <button id="cb-bot" class="btn-navy">🤖 Play vs Bot</button>
     <div class="or">OR JOIN A GAME</div>
     <label for="cb-join-code">Join code</label>
     <input id="cb-join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
@@ -842,17 +842,17 @@ const CB_XY = [[0,0],[3,0],[6,0],[1,1],[3,1],[5,1],[2,2],[3,2],[4,2],[0,3],[1,3]
   [4,3],[5,3],[6,3],[2,4],[3,4],[4,4],[1,5],[3,5],[5,5],[0,6],[3,6],[6,6]];
 function cbRender() {
   const me = cbMyPlayer(), opp = cbPlayer(!cbIsHost);
-  $("cb-my-count").textContent = "🟢 " + myName + ": " + cbPieces(me) + " goti" +
-    (cbToPlace[me] ? " (+" + cbToPlace[me] + " rakhni hain)" : "");
-  $("cb-opp-count").textContent = "🟡 " + cbOppName + ": " + cbPieces(opp) + " goti" +
+  $("cb-my-count").textContent = "🟢 " + myName + ": " + cbPieces(me) + " pieces" +
+    (cbToPlace[me] ? " (+" + cbToPlace[me] + " to place)" : "");
+  $("cb-opp-count").textContent = "🟡 " + cbOppName + ": " + cbPieces(opp) + " pieces" +
     (cbToPlace[opp] ? " (+" + cbToPlace[opp] + ")" : "");
   if (cbMyTurn() && cbWinnerHost === null) setStatus("cb-game-status", "");
   const turn = $("cb-turn");
   if (cbWinnerHost !== null) { turn.textContent = "Game over"; turn.classList.add("wait"); }
-  else if (cbMyTurn() && cbPendingCapture) { turn.textContent = "Bhar ban gayi! Dusre ki ek goti maaro"; turn.classList.remove("wait"); }
-  else if (cbMyTurn() && cbToPlace[me] > 0) { turn.textContent = "Aapki baari — goti rakho (" + cbToPlace[me] + " bachi)"; turn.classList.remove("wait"); }
-  else if (cbMyTurn()) { turn.textContent = "Aapki baari — goti chalao"; turn.classList.remove("wait"); }
-  else { turn.textContent = cbOppName + " ki baari"; turn.classList.add("wait"); }
+  else if (cbMyTurn() && cbPendingCapture) { turn.textContent = "Row complete! Capture one of your opponent's pieces"; turn.classList.remove("wait"); }
+  else if (cbMyTurn() && cbToPlace[me] > 0) { turn.textContent = "Your turn — place a piece (" + cbToPlace[me] + " left)"; turn.classList.remove("wait"); }
+  else if (cbMyTurn()) { turn.textContent = "Your turn — move a piece"; turn.classList.remove("wait"); }
+  else { turn.textContent = cbOppName + "'s turn"; turn.classList.add("wait"); }
 
   const hints = new Set();
   if (cbMyTurn() && cbWinnerHost === null) {
@@ -907,31 +907,31 @@ function cbDoAction(action) {
 }
 function cbTap(pos) {
   if (phase !== "cb-game" || cbWinnerHost !== null) return;
-  if (!cbMyTurn()) { setStatus("cb-game-status", cbOppName + " ki baari hai, intezaar kijiye.", true); return; }
+  if (!cbMyTurn()) { setStatus("cb-game-status", "Wait for " + cbOppName + "'s turn.", true); return; }
   setStatus("cb-game-status", "");
   const me = cbMyPlayer();
   if (cbPendingCapture) {
     if (!cbDoAction("X" + pos))
-      setStatus("cb-game-status", "Bhar me padi goti nahi mar sakti. Bahar wali goti chunein.", true);
+      setStatus("cb-game-status", "A piece inside a completed row cannot be captured. Choose a piece outside a row.", true);
     return;
   }
   if (cbToPlace[me] > 0) { cbDoAction("P" + pos); return; }
   if (cbBoard[pos] === me) { cbSelected = cbSelected === pos ? null : pos; cbRender(); return; }
   if (cbSelected !== null && cbBoard[pos] === 0) {
     if (!cbDoAction("M" + cbSelected + "-" + pos))
-      setStatus("cb-game-status", "Goti sirf paas wali khaali jagah par chal sakti hai.", true);
+      setStatus("cb-game-status", "A piece can only move to a nearby empty spot.", true);
   }
 }
 function cbShowWinner() {
   const iWon = cbWinnerHost === cbIsHost;
   $("cb-winner-emoji").textContent = iWon ? "🏆" : "⚫";
-  $("cb-winner-title").textContent = (iWon ? myName : cbOppName) + " jeet gaya!";
-  $("cb-winner-sub").textContent = iWon ? "Badhaai ho! Aapne Char Bhar jeet liya."
-                                        : cbOppName + " ne game jeet liya. Ek aur game khelein?";
+  $("cb-winner-title").textContent = (iWon ? myName : cbOppName) + " wins!";
+  $("cb-winner-sub").textContent = iWon ? "Congratulations! You won Char Bhar."
+                                        : cbOppName + " won the game. Play one more?";
   const btn = $("cb-rematch");
   btn.disabled = cbMyRematch;
   btn.textContent = cbMyRematch ? "Waiting for " + cbOppName + "…" : "Play Again";
-  setStatus("cb-winner-status", (!cbMyRematch && cbOppRematch) ? cbOppName + " phir khelna chahta hai." : "");
+  setStatus("cb-winner-status", (!cbMyRematch && cbOppRematch) ? cbOppName + " wants to play again." : "");
   show("cb-winner");
 }
 $("cb-rematch").addEventListener("click", () => {
@@ -1099,8 +1099,8 @@ $("cb-join-code").addEventListener("input", e => {
   e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
 });
 $("cb-share").addEventListener("click", async () => {
-  const text = "Mere saath Char Bhar (Nau Goti) khelo! Link kholo aur code " + cbCode +
-               " se join karo: " + location.origin + location.pathname;
+  const text = "Play Char Bhar with me! Open this link and join with code " + cbCode +
+               ": " + location.origin + location.pathname;
   try {
     if (navigator.share) await navigator.share({title:"Char Bhar", text});
     else { await navigator.clipboard.writeText(text); setStatus("cb-waiting-status", "Code copied. Send it to your friend."); }
