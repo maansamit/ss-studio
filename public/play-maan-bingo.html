@@ -110,6 +110,18 @@
     background:#e8c07a;box-shadow:0 6px 18px rgba(0,0,0,.25)}
   .cr-scores{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--navy);margin-top:6px}
   input[type=range]{width:100%;margin-top:10px}
+  .ch-board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;
+    border-radius:12px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.25);touch-action:manipulation}
+  .ch-sq{border:0;margin:0;padding:0;font-size:clamp(26px,8.5vw,44px);line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;aspect-ratio:1/1}
+  .ch-sq.light{background:#f0d9b5}.ch-sq.dark{background:#b58863}
+  .ch-sq.sel{box-shadow:inset 0 0 0 4px #0a7d74}
+  .ch-sq.hint{box-shadow:inset 0 0 0 4px rgba(10,125,116,.55)}
+  .ch-sq.last{filter:brightness(1.12)}
+  .ch-sq .wp{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+  .ch-sq .bp{color:#111;text-shadow:0 1px 2px rgba(255,255,255,.35)}
+  .ch-promo{display:flex;gap:8px;margin-top:10px}
+  .ch-promo button{margin-top:0;font-size:30px;padding:6px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -143,6 +155,10 @@
     <button class="game-card" id="choose-carrom">
       <div class="t">🔴 Carrom</div>
       <div class="d">2-player Carrom — pocket coins, cover the queen, highest score wins.</div>
+    </button>
+    <button class="game-card" id="choose-chess">
+      <div class="t">♞ Chess</div>
+      <div class="d">2-player Chess — full rules with castling, en passant and promotion.</div>
     </button>
     <div class="status" id="menu-status"></div>
   </section>
@@ -308,6 +324,56 @@
     <button class="btn-ghost" data-cr-home>All Games</button>
   </section>
 
+
+  <section class="card hidden" id="screen-ch-home">
+    <h1>Chess</h1>
+    <p class="sub">Full chess rules — castling, en passant, pawn promotion, check, checkmate and stalemate. White moves first.</p>
+    <button id="ch-create">Create Game</button>
+    <button id="ch-bot" class="btn-navy">🤖 Play vs Bot</button>
+    <div class="or">OR JOIN A GAME</div>
+    <label for="ch-join-code">Join code</label>
+    <input id="ch-join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
+    <button id="ch-join" class="btn-navy">Join Game</button>
+    <div class="status" id="ch-home-status"></div>
+    <button class="btn-ghost" data-menu>← All Games</button>
+  </section>
+
+  <section class="card hidden" id="screen-ch-waiting">
+    <h1>Game Created</h1>
+    <p class="sub">Share this join code with your friend:</p>
+    <div class="code" id="ch-room-code"></div>
+    <button id="ch-share" class="btn-navy">Share Code</button>
+    <div class="status" id="ch-waiting-status">Waiting for your friend to join&hellip;</div>
+    <button class="btn-ghost" data-ch-home>Cancel</button>
+  </section>
+
+  <section class="card hidden" id="screen-ch-ready">
+    <h1>Ready to Play?</h1>
+    <div class="vs" id="ch-ready-vs"></div>
+    <p class="sub">Both players tap Ready to start the game.</p>
+    <button id="ch-ready-btn">Ready</button>
+    <div class="status" id="ch-ready-status"></div>
+    <button class="btn-ghost" data-ch-home>Leave</button>
+  </section>
+
+  <section class="card hidden" id="screen-ch-game">
+    <div class="cr-scores"><span id="ch-my-name"></span><span id="ch-opp-name"></span></div>
+    <div class="turn" id="ch-turn"></div>
+    <div class="ch-board" id="ch-board"></div>
+    <div class="ch-promo hidden" id="ch-promo"></div>
+    <div class="status" id="ch-game-status"></div>
+    <button class="btn-ghost" data-ch-home>Leave game</button>
+  </section>
+
+  <section class="card hidden winner" id="screen-ch-winner">
+    <div class="trophy" id="ch-winner-emoji">🏆</div>
+    <h1 id="ch-winner-title"></h1>
+    <p class="sub" id="ch-winner-sub"></p>
+    <button id="ch-rematch">Play Again</button>
+    <div class="status" id="ch-winner-status"></div>
+    <button class="btn-ghost" data-ch-home>All Games</button>
+  </section>
+
   <div class="foot">
     Maan Bingo by Samit Maan (@MaanGames)<br>
     <a href="/maan-bingo">About the app</a> &middot; <a href="/privacy-policy-maanbingo.html">Privacy Policy</a>
@@ -370,7 +436,7 @@ function patch(fields) {
 
 function show(screen) {
   phase = screen;
-  ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner","cr-home","cr-waiting","cr-ready","cr-game","cr-winner"].forEach(s =>
+  ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner","cr-home","cr-waiting","cr-ready","cr-game","cr-winner","ch-home","ch-waiting","ch-ready","ch-game","ch-winner"].forEach(s =>
     $("screen-"+s).classList.toggle("hidden", s !== screen));
 }
 function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e) {} }
@@ -1714,6 +1780,524 @@ $("cr-share").addEventListener("click", async () => {
 });
 document.querySelectorAll("[data-cr-home]").forEach(b => b.addEventListener("click", crGoHome));
 $("choose-carrom").addEventListener("click", () => { if (cbReadName()) show("cr-home"); });
+
+
+/* ================= Chess ================= */
+// CH-LOGIC-START
+// board[64]: 0=a8 ... 63=h1. Pieces: uppercase white, lowercase black.
+let chBoard, chTurnWhite, chCastling, chEp, chHalfmove, chHistory;
+function chResetState() {
+  chBoard = ("rnbqkbnr"+"pppppppp"+"........"+"........"+
+             "........"+"........"+"PPPPPPPP"+"RNBQKBNR").split("");
+  chTurnWhite = true; chCastling = "KQkq"; chEp = -1; chHalfmove = 0;
+  chHistory = [chPositionKey()];
+}
+const chFile = i => i % 8, chRank = i => Math.floor(i / 8);
+const chIsWhite = p => p && p === p.toUpperCase();
+function chPositionKey() {
+  return chBoard.join("") + (chTurnWhite?"w":"b") + chCastling + chEp;
+}
+function chAttacked(sq, byWhite) {
+  const f = chFile(sq), r = chRank(sq);
+  // pawns
+  const pr = byWhite ? r+1 : r-1;
+  for (const df of [-1,1]) {
+    const pf = f+df;
+    if (pf>=0 && pf<8 && pr>=0 && pr<8 &&
+        chBoard[pr*8+pf] === (byWhite?"P":"p")) return true;
+  }
+  for (const [df,dr] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]) {
+    const nf=f+df, nr=r+dr;
+    if (nf>=0&&nf<8&&nr>=0&&nr<8 && chBoard[nr*8+nf] === (byWhite?"N":"n")) return true;
+  }
+  for (let df=-1;df<=1;df++) for (let dr=-1;dr<=1;dr++) {
+    if (!df && !dr) continue;
+    const nf=f+df, nr=r+dr;
+    if (nf>=0&&nf<8&&nr>=0&&nr<8 && chBoard[nr*8+nf] === (byWhite?"K":"k")) return true;
+  }
+  const rays = [[[1,0],[-1,0],[0,1],[0,-1],"RQ"],[[1,1],[1,-1],[-1,1],[-1,-1],"BQ"]];
+  for (const [dirs, types] of [rays[0].slice(0,4).concat(), rays[1].slice(0,4).concat()]) {}
+  const straight = [[1,0],[-1,0],[0,1],[0,-1]], diag = [[1,1],[1,-1],[-1,1],[-1,-1]];
+  for (const [dirs, types] of [[straight,"RQ"],[diag,"BQ"]]) {
+    for (const [df,dr] of dirs) {
+      let nf=f+df, nr=r+dr;
+      while (nf>=0&&nf<8&&nr>=0&&nr<8) {
+        const p = chBoard[nr*8+nf];
+        if (p !== ".") {
+          if (chIsWhite(p) === byWhite && types.includes(p.toUpperCase())) return true;
+          break;
+        }
+        nf+=df; nr+=dr;
+      }
+    }
+  }
+  return false;
+}
+function chInCheck(white) {
+  const king = chBoard.indexOf(white ? "K" : "k");
+  return chAttacked(king, !white);
+}
+function chPseudoMoves() {
+  const moves = [], white = chTurnWhite;
+  const add = (from,to,promo) => moves.push({from,to,promo:promo||null});
+  for (let i=0;i<64;i++) {
+    const p = chBoard[i];
+    if (p === "." || chIsWhite(p) !== white) continue;
+    const f = chFile(i), r = chRank(i), type = p.toUpperCase();
+    const targetOk = j => chBoard[j] === "." || chIsWhite(chBoard[j]) !== white;
+    if (type === "P") {
+      const dir = white ? -1 : 1, startRank = white ? 6 : 1, promoRank = white ? 0 : 7;
+      const one = i + dir*8;
+      if (chBoard[one] === ".") {
+        if (chRank(one) === promoRank) for (const pr of ["q","r","b","n"]) add(i,one,pr);
+        else add(i,one);
+        const two = i + dir*16;
+        if (r === startRank && chBoard[two] === ".") add(i,two);
+      }
+      for (const df of [-1,1]) {
+        const nf = f+df; if (nf<0||nf>7) continue;
+        const j = i + dir*8 + df;
+        if ((chBoard[j] !== "." && chIsWhite(chBoard[j]) !== white) || j === chEp) {
+          if (chRank(j) === promoRank) for (const pr of ["q","r","b","n"]) add(i,j,pr);
+          else add(i,j);
+        }
+      }
+    } else if (type === "N" || type === "K") {
+      const offs = type === "N"
+        ? [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]
+        : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for (const [df,dr] of offs) {
+        const nf=f+df, nr=r+dr;
+        if (nf>=0&&nf<8&&nr>=0&&nr<8 && targetOk(nr*8+nf)) add(i,nr*8+nf);
+      }
+      if (type === "K") {
+        const home = white ? 60 : 4;
+        if (i === home && !chInCheck(white)) {
+          const rights = white ? ["K","Q"] : ["k","q"];
+          if (chCastling.includes(rights[0]) && chBoard[home+1]==="." && chBoard[home+2]==="." &&
+              chBoard[home+3] === (white?"R":"r") &&
+              !chAttacked(home+1,!white) && !chAttacked(home+2,!white)) add(i,home+2);
+          if (chCastling.includes(rights[1]) && chBoard[home-1]==="." && chBoard[home-2]==="." &&
+              chBoard[home-3]==="." && chBoard[home-4] === (white?"R":"r") &&
+              !chAttacked(home-1,!white) && !chAttacked(home-2,!white)) add(i,home-2);
+        }
+      }
+    } else {
+      const dirs = type === "R" ? [[1,0],[-1,0],[0,1],[0,-1]]
+        : type === "B" ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+        : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for (const [df,dr] of dirs) {
+        let nf=f+df, nr=r+dr;
+        while (nf>=0&&nf<8&&nr>=0&&nr<8) {
+          const j = nr*8+nf;
+          if (targetOk(j)) add(i,j);
+          if (chBoard[j] !== ".") break;
+          nf+=df; nr+=dr;
+        }
+      }
+    }
+  }
+  return moves;
+}
+function chSnapshot() {
+  return {b:[...chBoard], t:chTurnWhite, c:chCastling, ep:chEp, h:chHalfmove, hist:chHistory};
+}
+function chRestore(sn) {
+  chBoard=[...sn.b]; chTurnWhite=sn.t; chCastling=sn.c; chEp=sn.ep;
+  chHalfmove=sn.h; chHistory=sn.hist;
+}
+function chMakeMove(m) {
+  const p = chBoard[m.from], white = chIsWhite(p);
+  const captured = chBoard[m.to];
+  const isEpCapture = p.toUpperCase()==="P" && m.to===chEp && captured==="." &&
+    chFile(m.from) !== chFile(m.to);
+  if (isEpCapture) chBoard[m.to + (white?8:-8)] = ".";
+  chBoard[m.to] = m.promo ? (white ? m.promo.toUpperCase() : m.promo) : p;
+  chBoard[m.from] = ".";
+  if (p.toUpperCase()==="K" && Math.abs(m.to-m.from)===2) {
+    if (m.to > m.from) { chBoard[m.from+1]=chBoard[m.from+3]; chBoard[m.from+3]="."; }
+    else { chBoard[m.from-1]=chBoard[m.from-4]; chBoard[m.from-4]="."; }
+  }
+  // castling rights
+  const strip = ch => { chCastling = chCastling.replace(ch,""); };
+  if (p==="K") { strip("K"); strip("Q"); }
+  if (p==="k") { strip("k"); strip("q"); }
+  if (m.from===63||m.to===63) strip("K");
+  if (m.from===56||m.to===56) strip("Q");
+  if (m.from===7||m.to===7) strip("k");
+  if (m.from===0||m.to===0) strip("q");
+  chEp = (p.toUpperCase()==="P" && Math.abs(m.to-m.from)===16) ? (m.from+m.to)/2 : -1;
+  chHalfmove = (p.toUpperCase()==="P" || captured!=="." || isEpCapture) ? 0 : chHalfmove+1;
+  chTurnWhite = !chTurnWhite;
+  chHistory = [...chHistory, chPositionKey()];
+}
+function chLegalMoves() {
+  const white = chTurnWhite, legal = [];
+  for (const m of chPseudoMoves()) {
+    const sn = chSnapshot();
+    chMakeMove(m);
+    if (!chInCheck(white)) legal.push(m);
+    chRestore(sn);
+  }
+  return legal;
+}
+function chGameStatus() {
+  const moves = chLegalMoves();
+  if (!moves.length)
+    return chInCheck(chTurnWhite) ? {over:true, winnerWhite:!chTurnWhite, reason:"checkmate"}
+                                  : {over:true, winnerWhite:null, reason:"stalemate"};
+  if (chHalfmove >= 100) return {over:true, winnerWhite:null, reason:"50-move rule"};
+  const key = chPositionKey();
+  if (chHistory.filter(k => k===key).length >= 3)
+    return {over:true, winnerWhite:null, reason:"threefold repetition"};
+  const pieces = chBoard.filter(p => p!=="." && p.toUpperCase()!=="K");
+  if (!pieces.length) return {over:true, winnerWhite:null, reason:"insufficient material"};
+  if (pieces.length===1 && "BN".includes(pieces[0].toUpperCase()))
+    return {over:true, winnerWhite:null, reason:"insufficient material"};
+  return {over:false, check:chInCheck(chTurnWhite)};
+}
+const chSqName = i => "abcdefgh"[chFile(i)] + (8-chRank(i));
+const chMoveUci = m => chSqName(m.from) + chSqName(m.to) + (m.promo||"");
+function chParseUci(uci) {
+  const from = "abcdefgh".indexOf(uci[0]) + (8-+uci[1])*8;
+  const to = "abcdefgh".indexOf(uci[2]) + (8-+uci[3])*8;
+  return {from, to, promo:uci[4]||null};
+}
+// CH-LOGIC-END
+
+let chIsHost = false, chRoomKey = "", chCode = "", chOppName = "Opponent";
+let chMyReady = false, chOppReady = false, chMyRematch = false, chOppRematch = false;
+let chBotMode = false, chPollTimer = null, chPollCount = 0, chBotTimer = null;
+let chMoves = [], chSelected = null, chPendingPromo = null, chLastMove = null;
+const CH_GLYPH = {K:"♚",Q:"♛",R:"♜",B:"♝",N:"♞",P:"♟"};
+const chMyTurn = () => chTurnWhite === chIsHost;  // host = white
+function chPatch(fields) { if (chRoomKey) http("PATCH", "/rooms/" + chRoomKey, fields).catch(()=>{}); }
+async function chCreate() {
+  if (!cbReadName()) { show("menu"); return; }
+  $("ch-create").disabled = true;
+  setStatus("ch-home-status", "Creating your game…");
+  try {
+    let created = false, code = "";
+    for (let a=0;a<8 && !created;a++) {
+      code = String(100000 + Math.floor(Math.random()*900000));
+      const got = await http("GET", "/rooms/CH" + code);
+      if (got.status === 200 && (got.text === "null" || !got.text.trim())) {
+        const room = {game:"chess", hostName:myName, guestName:"",
+          hostReady:false, guestReady:false, moves:"", gameNumber:1,
+          hostRematch:false, guestRematch:false,
+          hostSeen:Date.now(), guestSeen:0, createdAt:Date.now()};
+        const put = await http("PUT", "/rooms/CH" + code, room);
+        if (put.status === 200) created = true;
+      }
+    }
+    if (!created) throw new Error("create");
+    chBotMode = false; chIsHost = true; chCode = code; chRoomKey = "CH" + code;
+    chResetLocal();
+    $("ch-room-code").textContent = code;
+    setStatus("ch-waiting-status", "Waiting for your friend to join…");
+    show("ch-waiting"); chStartPolling();
+  } catch(e) {
+    setStatus("ch-home-status", "Could not create the game. Check your internet and try again.", true);
+  } finally { $("ch-create").disabled = false; }
+}
+async function chJoin() {
+  if (!cbReadName()) { show("menu"); return; }
+  const code = $("ch-join-code").value.trim();
+  if (code.length !== 6) { setStatus("ch-home-status", "Enter the 6-digit join code.", true); return; }
+  $("ch-join").disabled = true;
+  setStatus("ch-home-status", "Joining game…");
+  try {
+    const got = await http("GET", "/rooms/CH" + code);
+    if (got.status !== 200) throw new Error("server");
+    const room = JSON.parse(got.text || "null");
+    if (!room || room.game !== "chess") { setStatus("ch-home-status", "Game not found. Check the join code and try again.", true); return; }
+    if (room.guestName) { setStatus("ch-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
+    chBotMode = false; chIsHost = false; chCode = code; chRoomKey = "CH" + code;
+    chOppName = room.hostName || "Opponent";
+    chResetLocal();
+    chPatch({guestName:myName, guestSeen:Date.now()});
+    chShowReady(); chStartPolling();
+  } catch(e) {
+    setStatus("ch-home-status", "Could not reach the server. Check your internet and try again.", true);
+  } finally { $("ch-join").disabled = false; }
+}
+function chResetLocal() {
+  chResetState();
+  chMoves = []; chSelected = null; chPendingPromo = null; chLastMove = null;
+  chMyReady = false; chOppReady = false; chMyRematch = false; chOppRematch = false;
+}
+function chShowReady() {
+  $("ch-ready-vs").textContent = myName + "  vs  " + chOppName;
+  const btn = $("ch-ready-btn");
+  btn.disabled = chMyReady;
+  btn.textContent = chMyReady ? "Ready ✓" : "Ready";
+  setStatus("ch-ready-status", chMyReady ? "Waiting for " + chOppName + " to tap Ready…" : "");
+  show("ch-ready");
+}
+$("ch-ready-btn").addEventListener("click", () => {
+  chMyReady = true;
+  const f = {}; f[(chIsHost?"host":"guest")+"Ready"] = true;
+  f[(chIsHost?"host":"guest")+"Seen"] = Date.now();
+  chPatch(f); chShowReady(); chMaybeStart();
+});
+function chMaybeStart() {
+  if (phase === "ch-ready" && chMyReady && chOppReady) { show("ch-game"); chRender(); }
+  else if (phase === "ch-ready" && chOppReady && !chMyReady)
+    setStatus("ch-ready-status", chOppName + " is ready. Tap Ready to start.");
+}
+function chRender() {
+  const status = chGameStatus();
+  $("ch-my-name").textContent = (chIsHost?"⚪ ":"⚫ ") + myName;
+  $("ch-opp-name").textContent = (chIsHost?"⚫ ":"⚪ ") + chOppName;
+  const turn = $("ch-turn");
+  if (status.over) { turn.textContent = "Game over"; turn.classList.add("wait"); }
+  else if (chMyTurn()) {
+    turn.textContent = status.check ? "Check! Your turn" : "Your turn";
+    turn.classList.remove("wait");
+  } else {
+    turn.textContent = chOppName + "'s turn" + (status.check ? " (check!)" : "");
+    turn.classList.add("wait");
+  }
+  const legal = (chMyTurn() && !status.over) ? chLegalMoves() : [];
+  const hints = new Set(legal.filter(m=>m.from===chSelected).map(m=>m.to));
+  const board = $("ch-board");
+  board.innerHTML = "";
+  const order = [...Array(64).keys()];
+  if (!chIsHost) order.reverse();
+  for (const i of order) {
+    const sq = document.createElement("button");
+    const p = chBoard[i];
+    sq.className = "ch-sq " + ((chFile(i)+chRank(i))%2 ? "dark" : "light") +
+      (chSelected===i ? " sel" : "") + (hints.has(i) ? " hint" : "") +
+      (chLastMove && (chLastMove.from===i || chLastMove.to===i) ? " last" : "");
+    sq.innerHTML = p === "." ? "" :
+      '<span class="' + (chIsWhite(p)?"wp":"bp") + '">' + CH_GLYPH[p.toUpperCase()] + "</span>";
+    sq.addEventListener("click", () => chTap(i, legal));
+    board.appendChild(sq);
+  }
+  const promo = $("ch-promo");
+  if (chPendingPromo) {
+    promo.classList.remove("hidden");
+    promo.innerHTML = "";
+    for (const pr of ["q","r","b","n"]) {
+      const b = document.createElement("button");
+      b.textContent = CH_GLYPH[pr.toUpperCase()];
+      b.addEventListener("click", () => {
+        const m = {...chPendingPromo, promo:pr};
+        chPendingPromo = null;
+        chDoMove(m);
+      });
+      promo.appendChild(b);
+    }
+    setStatus("ch-game-status", "Choose your promotion piece:");
+  } else promo.classList.add("hidden");
+}
+function chTap(i, legal) {
+  if (phase !== "ch-game" || !chMyTurn() || chPendingPromo) return;
+  if (chSelected !== null) {
+    const options = legal.filter(m => m.from===chSelected && m.to===i);
+    if (options.length) {
+      if (options[0].promo) { chPendingPromo = options[0]; chRender(); }
+      else chDoMove(options[0]);
+      return;
+    }
+  }
+  const p = chBoard[i];
+  chSelected = (p !== "." && chIsWhite(p) === chIsHost) ? i : null;
+  chRender();
+}
+function chDoMove(m) {
+  chMakeMove(m);
+  chMoves.push(chMoveUci(m));
+  chSelected = null; chLastMove = m;
+  buzz(35);
+  if (!chBotMode) {
+    const f = {moves:chMoves.join(",")};
+    f[(chIsHost?"host":"guest")+"Seen"] = Date.now();
+    chPatch(f);
+  }
+  const status = chGameStatus();
+  if (status.over) { buzz([90,40,140]); chShowWinner(status); return; }
+  if (status.check) buzz([60,30,60]);
+  chRender();
+  if (chBotMode && !chMyTurn()) chScheduleBot();
+}
+function chShowWinner(status) {
+  status = status || chGameStatus();
+  const draw = status.winnerWhite === null;
+  const iWon = !draw && status.winnerWhite === chIsHost;
+  $("ch-winner-emoji").textContent = draw ? "🤝" : iWon ? "🏆" : "♞";
+  $("ch-winner-title").textContent = draw ? "Draw!" : (iWon ? myName : chOppName) + " wins!";
+  $("ch-winner-sub").textContent = "By " + status.reason + ".";
+  const btn = $("ch-rematch");
+  btn.disabled = chMyRematch;
+  btn.textContent = chMyRematch ? "Waiting for " + chOppName + "…" : "Play Again";
+  setStatus("ch-winner-status", (!chMyRematch && chOppRematch) ? chOppName + " wants to play again." : "");
+  show("ch-winner");
+}
+$("ch-rematch").addEventListener("click", () => {
+  if (chBotMode) {
+    chIsHost = !chIsHost;  // swap colors on rematch
+    chResetLocal();
+    show("ch-game"); chRender();
+    if (!chMyTurn()) chScheduleBot();
+    return;
+  }
+  chMyRematch = true;
+  const f = {}; f[(chIsHost?"host":"guest")+"Rematch"] = true;
+  f[(chIsHost?"host":"guest")+"Seen"] = Date.now();
+  chPatch(f); chShowWinner();
+});
+function chStartPolling() {
+  chStopPolling(); chPollCount = 0;
+  const tick = async () => {
+    if (!chRoomKey) return;
+    chPollCount++;
+    try {
+      if (chPollCount % 4 === 0) {
+        const f = {}; f[(chIsHost?"host":"guest")+"Seen"] = Date.now();
+        await http("PATCH", "/rooms/" + chRoomKey, f);
+      }
+      const got = await http("GET", "/rooms/" + chRoomKey);
+      if (got.status === 200 && got.text && got.text !== "null")
+        chApplyRoom(JSON.parse(got.text));
+    } catch(e) { /* keep polling */ }
+    chPollTimer = setTimeout(tick, 900);
+  };
+  tick();
+}
+function chStopPolling() { if (chPollTimer) clearTimeout(chPollTimer); chPollTimer = null; }
+function chApplyRoom(room) {
+  const theirName = room[(chIsHost?"guest":"host")+"Name"] || "";
+  if (theirName) chOppName = theirName;
+  chOppReady = !!room[(chIsHost?"guest":"host")+"Ready"];
+  chOppRematch = !!room[(chIsHost?"guest":"host")+"Rematch"];
+  if (phase === "ch-waiting") {
+    if (chIsHost && theirName) chShowReady();
+  } else if (phase === "ch-ready") {
+    $("ch-ready-vs").textContent = myName + "  vs  " + chOppName;
+    chMaybeStart();
+  } else if (phase === "ch-game") {
+    const moves = String(room.moves || "").split(",").filter(Boolean);
+    if (moves.length < chMoves.length) { chResetLocal(); }  // rematch reset
+    for (let i=chMoves.length;i<moves.length;i++) {
+      const m = chParseUci(moves[i]);
+      chMakeMove(m); chMoves.push(moves[i]); chLastMove = m; buzz(35);
+    }
+    const status = chGameStatus();
+    if (status.over) chShowWinner(status); else chRender();
+  } else if (phase === "ch-winner") {
+    const moves = String(room.moves || "").split(",").filter(Boolean);
+    if (chIsHost && chMyRematch && chOppRematch) {
+      chPatch({moves:"", hostRematch:false, guestRematch:false,
+        hostReady:true, guestReady:true, hostSeen:Date.now()});
+      chResetLocal(); show("ch-game"); chRender();
+    } else if (moves.length === 0 && chMoves.length > 0) {
+      chResetLocal(); show("ch-game"); chRender();
+    } else chShowWinner();
+  }
+}
+function chGoHome() {
+  chBotMode = false; if (chBotTimer) clearTimeout(chBotTimer);
+  const key = chRoomKey;
+  chStopPolling(); chRoomKey = ""; chCode = "";
+  if (key) http("DELETE", "/rooms/" + key).catch(()=>{});
+  show("menu");
+}
+/* ---------- Chess bot ---------- */
+const CH_VALUE = {P:100,N:320,B:330,R:500,Q:900,K:0};
+const CH_PST = {
+  P:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+  N:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+  B:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+  R:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+  Q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+  K:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]
+};
+function chEvaluate() {  // from white's perspective
+  let score = 0;
+  for (let i=0;i<64;i++) {
+    const p = chBoard[i]; if (p === ".") continue;
+    const type = p.toUpperCase();
+    const pst = CH_PST[type][chIsWhite(p) ? i : (7-chRank(i))*8 + chFile(i)];
+    score += (chIsWhite(p) ? 1 : -1) * (CH_VALUE[type] + pst);
+  }
+  return score;
+}
+function chOrdered(moves) {
+  return moves.sort((a,b) => {
+    const va = chBoard[a.to]==="." ? 0 : CH_VALUE[chBoard[a.to].toUpperCase()];
+    const vb = chBoard[b.to]==="." ? 0 : CH_VALUE[chBoard[b.to].toUpperCase()];
+    return vb - va;
+  });
+}
+function chSearch(depth, alpha, beta) {
+  if (depth === 0) return chEvaluate();
+  const moves = chOrdered(chLegalMoves());
+  if (!moves.length) return chInCheck(chTurnWhite) ? (chTurnWhite ? -100000-depth : 100000+depth) : 0;
+  if (chTurnWhite) {
+    let best = -Infinity;
+    for (const m of moves) {
+      const sn = chSnapshot(); chMakeMove(m);
+      best = Math.max(best, chSearch(depth-1, alpha, beta));
+      chRestore(sn); alpha = Math.max(alpha, best);
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+  let best = Infinity;
+  for (const m of moves) {
+    const sn = chSnapshot(); chMakeMove(m);
+    best = Math.min(best, chSearch(depth-1, alpha, beta));
+    chRestore(sn); beta = Math.min(beta, best);
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+function chBotChoose() {
+  const moves = chOrdered(chLegalMoves());
+  const white = chTurnWhite;
+  let best = white ? -Infinity : Infinity, options = [];
+  for (const m of moves) {
+    const sn = chSnapshot(); chMakeMove(m);
+    const v = chSearch(2, -Infinity, Infinity) + Math.random()*8;
+    chRestore(sn);
+    if (white ? v > best+0.001 : v < best-0.001) { best = v; options = [m]; }
+    else if (Math.abs(v-best) <= 0.001) options.push(m);
+  }
+  return options[Math.floor(Math.random()*options.length)];
+}
+function chScheduleBot() {
+  if (chBotTimer) clearTimeout(chBotTimer);
+  chBotTimer = setTimeout(() => {
+    if (!chBotMode || phase !== "ch-game" || chMyTurn()) return;
+    const m = chBotChoose();
+    if (m) chDoMove(m);
+  }, 500);
+}
+function chStartBotGame() {
+  if (!cbReadName()) { show("menu"); return; }
+  chBotMode = true; chIsHost = true; chRoomKey = ""; chCode = "";
+  chOppName = "Bot 🤖";
+  chResetLocal();
+  show("ch-game"); chRender();
+}
+$("ch-create").addEventListener("click", chCreate);
+$("ch-join").addEventListener("click", chJoin);
+$("ch-bot").addEventListener("click", chStartBotGame);
+$("ch-join-code").addEventListener("input", e => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+$("ch-share").addEventListener("click", async () => {
+  const text = "Play Chess with me! Open this link and join with code " + chCode +
+               ": " + location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({title:"Chess", text});
+    else { await navigator.clipboard.writeText(text); setStatus("ch-waiting-status", "Code copied. Send it to your friend."); }
+  } catch(e) { /* cancelled */ }
+});
+document.querySelectorAll("[data-ch-home]").forEach(b => b.addEventListener("click", chGoHome));
+$("choose-chess").addEventListener("click", () => { if (cbReadName()) show("ch-home"); });
 
 document.querySelectorAll("[data-cb-home]").forEach(b => b.addEventListener("click", cbGoHome));
 document.querySelectorAll("[data-menu]").forEach(b => b.addEventListener("click", () => show("menu")));
