@@ -314,6 +314,7 @@ function show(screen) {
   ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner"].forEach(s =>
     $("screen-"+s).classList.toggle("hidden", s !== screen));
 }
+function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e) {} }
 function setStatus(id, msg, err) {
   const el = $(id); el.textContent = msg || ""; el.classList.toggle("err", !!err);
 }
@@ -467,7 +468,10 @@ function onTap(n) {
 }
 function applyCut(n, moverIsHost) {
   if (n < 1 || n > 25 || cuts.has(n)) return;
+  const linesBefore = completedLines(myBoard).length + completedLines(oppBoard).length;
   cuts.add(n); lastCut = n;
+  const linesAfter = completedLines(myBoard).length + completedLines(oppBoard).length;
+  buzz(linesAfter > linesBefore ? [90, 40, 140] : 35);
   if (phase === "game") renderGame();
   checkWinner(moverIsHost);
 }
@@ -887,8 +891,12 @@ $("cb-board").addEventListener("click", e => {
   });
   if (best >= 0 && bestDist < 110) cbTap(best);
 });
+function cbBuzz(action) {
+  buzz((action[0] === "X" || cbPendingCapture) ? [90, 40, 140] : 35);
+}
 function cbDoAction(action) {
   if (!cbApply(action)) return false;
+  cbBuzz(action);
   cbMoves.push(action); cbSelected = null;
   const f = {moves: cbMoves.join(",")};
   f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
@@ -978,7 +986,7 @@ function cbApplyRoom(room) {
   } else if (phase === "cb-game") {
     const moves = String(room.moves || "").split(",").filter(Boolean);
     for (let i = cbMoves.length; i < moves.length; i++) {
-      if (cbApply(moves[i])) cbMoves.push(moves[i]); else break;
+      if (cbApply(moves[i])) { cbMoves.push(moves[i]); cbBuzz(moves[i]); } else break;
       if (cbWinnerHost !== null) break;
     }
     if (cbWinnerHost !== null) cbShowWinner(); else cbRender();
