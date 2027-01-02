@@ -308,7 +308,7 @@
   <section class="card hidden" id="screen-cr-game">
     <div class="cr-scores"><span id="cr-my-score"></span><span id="cr-opp-score"></span></div>
     <div class="turn" id="cr-turn"></div>
-    <canvas id="cr-canvas" width="720" height="720"></canvas>
+    <canvas id="cr-canvas" width="1080" height="1080"></canvas>
     <label for="cr-striker-pos">Striker position</label>
     <input id="cr-striker-pos" type="range" min="28" max="72" value="50">
     <div class="status" id="cr-game-status"></div>
@@ -1444,7 +1444,7 @@ function crRender() {
   else if (crMyTurn()) {
     turn.textContent = crQueenPending === (crIsHost?"host":"guest")
       ? "Your turn — pocket a coin to cover the queen!"
-      : "Your turn — set the striker, drag to aim, release to shoot";
+      : "Your turn — pull back to aim, release to shoot";
     turn.classList.remove("wait");
   } else { turn.textContent = crOppName + "'s turn"; turn.classList.add("wait"); }
   $("cr-striker-pos").disabled = !crMyTurn() || crSimulating || crOver;
@@ -1457,51 +1457,114 @@ function crDraw() {
   ctx.save();
   ctx.clearRect(0,0,W,W);
   if (!crIsHost) { ctx.translate(W,W); ctx.rotate(Math.PI); }
-  // board
-  ctx.fillStyle = "#eec98c"; ctx.fillRect(0,0,W,W);
-  ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 3;
-  ctx.strokeRect(2*S,2*S,96*S,96*S);
-  ctx.strokeStyle = "#b03a2e"; ctx.lineWidth = 2;
+  const rr = (x,y,w,h,r) => { ctx.beginPath(); ctx.roundRect(x,y,w,h,r); };
+  // wooden frame
+  let g = ctx.createLinearGradient(0,0,W,W);
+  g.addColorStop(0,"#7a4a21"); g.addColorStop(.5,"#9c652f"); g.addColorStop(1,"#6e401c");
+  ctx.fillStyle = g; rr(0,0,W,W,18); ctx.fill();
+  ctx.strokeStyle = "rgba(255,220,160,.35)"; ctx.lineWidth = 2;
+  rr(6,6,W-12,W-12,14); ctx.stroke();
+  // playing surface
+  g = ctx.createRadialGradient(W/2,W/2,W*0.1,W/2,W/2,W*0.72);
+  g.addColorStop(0,"#f7ddab"); g.addColorStop(.7,"#efc987"); g.addColorStop(1,"#e3b96f");
+  ctx.fillStyle = g; rr(2*S,2*S,96*S,96*S,10); ctx.fill();
+  ctx.strokeStyle = "#5d3a17"; ctx.lineWidth = 3;
+  rr(2*S,2*S,96*S,96*S,10); ctx.stroke();
+  ctx.strokeStyle = "rgba(176,58,46,.75)"; ctx.lineWidth = 1.6;
+  rr(4.2*S,4.2*S,91.6*S,91.6*S,8); ctx.stroke();
+  // diagonal guide lines from pockets
+  ctx.strokeStyle = "rgba(93,58,23,.4)"; ctx.lineWidth = 1.6;
+  for (const [px,py] of CR_POCKETS) {
+    const tx = px<50 ? 24 : 76, ty = py<50 ? 24 : 76;
+    ctx.beginPath(); ctx.moveTo(px*S,py*S); ctx.lineTo(tx*S,ty*S); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx*S,ty*S,2.6*S,0,7);
+    ctx.strokeStyle = "#b03a2e"; ctx.stroke();
+    ctx.strokeStyle = "rgba(93,58,23,.4)";
+  }
+  // center design
+  ctx.strokeStyle = "#b03a2e"; ctx.lineWidth = 2.4;
   ctx.beginPath(); ctx.arc(50*S,50*S,11*S,0,7); ctx.stroke();
-  ctx.beginPath(); ctx.arc(50*S,50*S,3.4*S,0,7); ctx.stroke();
-  // baselines
-  for (const y of [16,84]) {
-    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(24*S,y*S); ctx.lineTo(76*S,y*S); ctx.stroke();
-    for (const x of [24,76]) { ctx.beginPath(); ctx.arc(x*S,y*S,3.2*S,0,7); ctx.stroke(); }
-  }
-  for (const x of [16,84]) {
-    ctx.beginPath(); ctx.moveTo(x*S,24*S); ctx.lineTo(x*S,76*S); ctx.stroke();
-    for (const y of [24,76]) { ctx.beginPath(); ctx.arc(x*S,y*S,3.2*S,0,7); ctx.stroke(); }
-  }
+  ctx.strokeStyle = "rgba(93,58,23,.65)"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(50*S,50*S,9.6*S,0,7); ctx.stroke();
+  g = ctx.createRadialGradient(48.6*S,48.6*S,2,50*S,50*S,3.6*S);
+  g.addColorStop(0,"#ff8a7a"); g.addColorStop(1,"#c0392b");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(50*S,50*S,3.5*S,0,7); ctx.fill();
+  ctx.strokeStyle = "#7c241a"; ctx.lineWidth = 1.6; ctx.stroke();
+  // baselines with end circles
+  const baseLine = (x1,y1,x2,y2) => {
+    ctx.strokeStyle = "#5d3a17"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(x1*S,y1*S); ctx.lineTo(x2*S,y2*S); ctx.stroke();
+    ctx.strokeStyle = "rgba(176,58,46,.8)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x1*S,(y1+ (y1===y2?1.8:0))*S);
+    ctx.lineTo(x2*S,(y2+ (y1===y2?1.8:0))*S); ctx.stroke();
+    for (const [cx,cy] of [[x1,y1],[x2,y2]]) {
+      g = ctx.createRadialGradient((cx-0.8)*S,(cy-0.8)*S,2,cx*S,cy*S,3.3*S);
+      g.addColorStop(0,"#fff3d6"); g.addColorStop(1,"#e8c07a");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx*S,cy*S,3.25*S,0,7); ctx.fill();
+      ctx.strokeStyle = "#b03a2e"; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.fillStyle = "#b03a2e";
+      ctx.beginPath(); ctx.arc(cx*S,cy*S,0.85*S,0,7); ctx.fill();
+    }
+  };
+  baseLine(24,16,76,16); baseLine(24,84,76,84);
+  baseLine(16,24,16,76); baseLine(84,24,84,76);
   // pockets
   for (const [px,py] of CR_POCKETS) {
-    ctx.fillStyle = "#1a1a1a";
+    g = ctx.createRadialGradient(px*S,py*S,2,px*S,py*S,5*S);
+    g.addColorStop(0,"#000"); g.addColorStop(.8,"#141414"); g.addColorStop(1,"#3a2a18");
+    ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(px*S,py*S,4.9*S,0,7); ctx.fill();
+    ctx.strokeStyle = "#caa15a"; ctx.lineWidth = 2.4; ctx.stroke();
   }
-  // coins
+  // coins with shadow + gradient
+  const drawCoin = (x,y,r,colors,ring) => {
+    ctx.fillStyle = "rgba(60,35,10,.35)";
+    ctx.beginPath(); ctx.ellipse((x+0.45)*S,(y+0.6)*S,r*S,r*0.92*S,0,0,7); ctx.fill();
+    g = ctx.createRadialGradient((x-r*0.35)*S,(y-r*0.35)*S,r*0.15*S,x*S,y*S,r*S);
+    g.addColorStop(0,colors[0]); g.addColorStop(.65,colors[1]); g.addColorStop(1,colors[2]);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x*S,y*S,r*S,0,7); ctx.fill();
+    ctx.strokeStyle = "rgba(40,25,8,.55)"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = ring; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(x*S,y*S,r*0.62*S,0,7); ctx.stroke();
+    ctx.fillStyle = ring;
+    ctx.beginPath(); ctx.arc(x*S,y*S,r*0.2*S,0,7); ctx.fill();
+  };
   for (const c of crCoins) {
     if (!c.active) continue;
-    ctx.fillStyle = c.color === "queen" ? "#d81b3a" : c.color === "white" ? "#fdf6e3" : "#2b2b2b";
-    ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(c.x*S,c.y*S,2.1*S,0,7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(c.x*S,c.y*S,1.15*S,0,7); ctx.stroke();
+    if (c.color === "queen") drawCoin(c.x,c.y,2.1,["#ff9d8a","#e02b45","#9e1226"],"#ffd9a8");
+    else if (c.color === "white") drawCoin(c.x,c.y,2.1,["#ffffff","#fdf0d0","#d9bd85"],"#b03a2e");
+    else drawCoin(c.x,c.y,2.1,["#6b6b6b","#2e2e2e","#0d0d0d"],"#caa15a");
   }
   // striker
   const st = crStriker || (crMyTurn() && !crOver ? crStrikerStart() : null);
-  if (st) {
-    ctx.fillStyle = "#f5f5f5"; ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(st.x*S,st.y*S,2.7*S,0,7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#c0392b";
-    ctx.beginPath(); ctx.arc(st.x*S,st.y*S,0.8*S,0,7); ctx.fill();
-  }
-  // aim arrow
-  if (crAim && st) {
-    ctx.strokeStyle = "#0a7d74"; ctx.lineWidth = 4;
-    ctx.setLineDash([10,8]);
-    ctx.beginPath(); ctx.moveTo(st.x*S,st.y*S);
-    ctx.lineTo((st.x+crAim.dx*crAim.power*0.35)*S,(st.y+crAim.dy*crAim.power*0.35)*S);
-    ctx.stroke(); ctx.setLineDash([]);
+  if (st) drawCoin(st.x,st.y,2.7,["#ffffff","#f4ead2","#c9ae76"],"#c0392b");
+  // aim arrow + power
+  if (crAim && st && crAim.power > 4) {
+    const len = 6 + crAim.power*0.30;
+    const ex = st.x + crAim.dx*len, ey = st.y + crAim.dy*len;
+    ctx.strokeStyle = "#0a7d74"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+    ctx.setLineDash([2,9]);
+    ctx.beginPath(); ctx.moveTo((st.x+crAim.dx*3.4)*S,(st.y+crAim.dy*3.4)*S);
+    ctx.lineTo(ex*S,ey*S); ctx.stroke();
+    ctx.setLineDash([]);
+    const ang = Math.atan2(crAim.dy,crAim.dx);
+    ctx.fillStyle = "#0a7d74";
+    ctx.beginPath();
+    ctx.moveTo(ex*S,ey*S);
+    ctx.lineTo((ex-Math.cos(ang-0.45)*3.4)*S,(ey-Math.sin(ang-0.45)*3.4)*S);
+    ctx.lineTo((ex-Math.cos(ang+0.45)*3.4)*S,(ey-Math.sin(ang+0.45)*3.4)*S);
+    ctx.closePath(); ctx.fill();
+    // power meter
+    const pw = Math.min(1, crAim.power/135);
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    rr(8*S,94.6*S,84*S,3*S,6); ctx.fill();
+    g = ctx.createLinearGradient(8*S,0,92*S,0);
+    g.addColorStop(0,"#2ecc71"); g.addColorStop(.6,"#f1c40f"); g.addColorStop(1,"#e74c3c");
+    ctx.fillStyle = g;
+    if (pw > 0.02) { rr(8*S,94.6*S,84*pw*S,3*S,6); ctx.fill(); }
   }
   ctx.restore();
 }
@@ -1612,7 +1675,7 @@ $("cr-canvas").addEventListener("pointerup", e => {
 });
 function crAimUpdate(e) {
   const st = crStrikerStart(), pos = crCanvasPos(e);
-  let dx = pos.x-st.x, dy = pos.y-st.y;
+  let dx = st.x-pos.x, dy = st.y-pos.y;  // pull back, shot goes opposite
   const len = Math.hypot(dx,dy) || 1;
   crAim = {dx:dx/len, dy:dy/len, power:Math.min(135, Math.max(0, len*2.6))};
   crDraw();
