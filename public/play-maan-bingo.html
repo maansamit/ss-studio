@@ -843,6 +843,7 @@ function cbRender() {
     (cbToPlace[me] ? " (+" + cbToPlace[me] + " rakhni hain)" : "");
   $("cb-opp-count").textContent = "🟡 " + cbOppName + ": " + cbPieces(opp) + " goti" +
     (cbToPlace[opp] ? " (+" + cbToPlace[opp] + ")" : "");
+  if (cbMyTurn() && cbWinnerHost === null) setStatus("cb-game-status", "");
   const turn = $("cb-turn");
   if (cbWinnerHost !== null) { turn.textContent = "Game over"; turn.classList.add("wait"); }
   else if (cbMyTurn() && cbPendingCapture) { turn.textContent = "Bhar ban gayi! Dusre ki ek goti maaro"; turn.classList.remove("wait"); }
@@ -873,10 +874,21 @@ function cbRender() {
     b.style.left = (7 + gx * 86/6) + "%";
     b.style.top = (7 + gy * 86/6) + "%";
     b.innerHTML = cbBoard[i] ? '<span class="piece"></span>' : '<span class="dot"></span>';
-    b.addEventListener("click", () => cbTap(i));
     board.appendChild(b);
   });
 }
+$("cb-board").addEventListener("click", e => {
+  const r = $("cb-board").getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 100;
+  const y = (e.clientY - r.top) / r.height * 100;
+  let best = -1, bestDist = 1e9;
+  CB_XY.forEach(([gx,gy], i) => {
+    const px = 7 + gx * 86/6, py = 7 + gy * 86/6;
+    const d = (px-x)*(px-x) + (py-y)*(py-y);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  if (best >= 0 && bestDist < 110) cbTap(best);
+});
 function cbDoAction(action) {
   if (!cbApply(action)) return false;
   cbMoves.push(action); cbSelected = null;
@@ -1066,7 +1078,7 @@ function cbScheduleBot() {
     if (!cbBotMode || phase !== "cb-game" || cbMyTurn() || cbWinnerHost !== null) return;
     const action = cbBotChoose();
     if (action) cbDoAction(action);
-  }, 300 + Math.random() * 250);
+  }, 200 + Math.random() * 200);
 }
 function cbStartBotGame() {
   if (!cbReadName()) { show("menu"); return; }
