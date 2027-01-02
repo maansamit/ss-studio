@@ -145,6 +145,7 @@
     <label for="name">Your name</label>
     <input id="name" type="text" maxlength="24" placeholder="Enter your name" autocomplete="name">
     <button id="btn-create">Create Game</button>
+    <button id="btn-bot" class="btn-navy">🤖 Play vs Bot (Akela khelo)</button>
     <div class="or">OR JOIN A GAME</div>
     <label for="join-code">Join code</label>
     <input id="join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
@@ -203,6 +204,7 @@
     <h1>Char Bhar</h1>
     <p class="sub">9-9 goti wala gaav ka khel. Bhar (ek line me 3 goti) banao aur dusre ki goti maaro. Bhar me padi goti nahi mar sakti.</p>
     <button id="cb-create">Create Game</button>
+    <button id="cb-bot" class="btn-navy">🤖 Play vs Bot (Akela khelo)</button>
     <div class="or">OR JOIN A GAME</div>
     <label for="cb-join-code">Join code</label>
     <input id="cb-join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
@@ -274,6 +276,7 @@ let myRematch = false, oppRematch = false;
 let firstTurnHost = true, gameNumber = 1;
 let winnerIsMe = null, paused = false;
 let pollTimer = null, pollCount = 0;
+let botMode = false, botTimer = null;
 let lastOppSeenValue = 0, lastOppSeenChangeAt = Date.now();
 
 const randomBoard = () => {
@@ -345,7 +348,7 @@ async function createGame() {
       }
     }
     if (!created) throw new Error("create failed");
-    isHost = true; roomCode = code; gameNumber = 1; firstTurnHost = true;
+    botMode = false; isHost = true; roomCode = code; gameNumber = 1; firstTurnHost = true;
     resetLocal();
     $("room-code").textContent = code;
     setStatus("waiting-status", "Waiting for your friend to join…");
@@ -368,7 +371,7 @@ async function joinGame() {
     const room = JSON.parse(got.text || "null");
     if (!room) { setStatus("home-status", "Game not found. Check the join code and try again.", true); return; }
     if (room.guestName) { setStatus("home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
-    isHost = false; roomCode = code;
+    botMode = false; isHost = false; roomCode = code;
     oppName = room.hostName || "Opponent";
     gameNumber = room.gameNumber || 1;
     firstTurnHost = room.firstTurnHost !== false;
@@ -459,6 +462,7 @@ function onTap(n) {
   applyCut(n, isHost);
   const fields = {moves: newMoves}; fields[myField("Seen")] = Date.now();
   patch(fields);
+  if (botMode && phase === "game" && !isMyTurn()) scheduleBotMove();
 }
 function applyCut(n, moverIsHost) {
   if (n < 1 || n > 25 || cuts.has(n)) return;
@@ -488,6 +492,14 @@ function showWinner() {
   show("winner");
 }
 $("btn-rematch").addEventListener("click", () => {
+  if (botMode) {
+    myBoard = randomBoard(); oppBoard = randomBoard();
+    firstTurnHost = !firstTurnHost; gameNumber++;
+    myRematch = false; oppRematch = false;
+    startGame();
+    if (!isMyTurn()) scheduleBotMove();
+    return;
+  }
   myRematch = true;
   myNextBoard = randomBoard();
   const fields = {}; fields[myField("Rematch")] = true;
@@ -596,6 +608,7 @@ function applyRoomState(room) {
 
 /* ---------- Leave / share ---------- */
 function goHome() {
+  botMode = false; if (botTimer) clearTimeout(botTimer);
   const code = roomCode;
   stopPolling();
   roomCode = "";
@@ -617,6 +630,50 @@ $("btn-share").addEventListener("click", async () => {
 $("join-code").addEventListener("input", e => {
   e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
 });
+
+
+/* ---------- Bingo bot (akela khelne ke liye) ---------- */
+function linesCount(board, cutSet) {
+  return LINES.filter(line => line.every(i => cutSet.has(board[i]))).length;
+}
+function linePotential(board, cutSet) {
+  let score = 0;
+  for (const line of LINES) {
+    const c = line.filter(i => cutSet.has(board[i])).length;
+    if (c === 4) score += 6; else if (c === 3) score += 2; else if (c === 2) score += 0.5;
+  }
+  return score;
+}
+function botChooseNumber() {
+  let best = -Infinity, options = [];
+  for (let n = 1; n <= 25; n++) {
+    if (cuts.has(n)) continue;
+    const trial = new Set(cuts); trial.add(n);
+    const score = linesCount(oppBoard, trial) * 20
+      + linePotential(oppBoard, trial)
+      + Math.random() * 1.5;
+    if (score > best + 0.001) { best = score; options = [n]; }
+    else if (score >= best - 0.001) options.push(n);
+  }
+  return options[Math.floor(Math.random() * options.length)];
+}
+function scheduleBotMove() {
+  if (botTimer) clearTimeout(botTimer);
+  botTimer = setTimeout(() => {
+    if (!botMode || phase !== "game" || isMyTurn() || winnerIsMe !== null) return;
+    applyCut(botChooseNumber(), false);
+  }, 800 + Math.random() * 700);
+}
+function startBotGame() {
+  if (!readName()) return;
+  botMode = true; isHost = true; roomCode = "";
+  oppName = "Bot 🤖"; gameNumber = 1; firstTurnHost = true;
+  resetLocal();
+  oppBoard = randomBoard();
+  myReady = true; oppReady = true;
+  startGame();
+}
+$("btn-bot").addEventListener("click", startBotGame);
 
 /* ================= Char Bhar (Nau Goti / Nine Men's Morris) ================= */
 // CB-LOGIC-START
@@ -692,6 +749,7 @@ let cbIsHost = false, cbRoomKey = "", cbCode = "", cbOppName = "Opponent";
 let cbMyReady = false, cbOppReady = false, cbMyRematch = false, cbOppRematch = false;
 let cbGameNumber = 1, cbMoves = [], cbSelected = null;
 let cbPollTimer = null, cbPollCount = 0;
+let cbBotMode = false, cbBotTimer = null;
 const cbMyPlayer = () => cbPlayer(cbIsHost);
 const cbMyTurn = () => cbTurnHost === cbIsHost;
 function cbPatch(fields) { if (cbRoomKey) http("PATCH", "/rooms/" + cbRoomKey, fields).catch(()=>{}); }
@@ -721,7 +779,7 @@ async function cbCreate() {
       }
     }
     if (!created) throw new Error("create");
-    cbIsHost = true; cbCode = code; cbRoomKey = "CB" + code; cbGameNumber = 1;
+    cbBotMode = false; cbIsHost = true; cbCode = code; cbRoomKey = "CB" + code; cbGameNumber = 1;
     cbResetLocal(true);
     $("cb-room-code").textContent = code;
     setStatus("cb-waiting-status", "Waiting for your friend to join…");
@@ -742,7 +800,7 @@ async function cbJoin() {
     const room = JSON.parse(got.text || "null");
     if (!room || room.game !== "charbhar") { setStatus("cb-home-status", "Game not found. Check the join code and try again.", true); return; }
     if (room.guestName) { setStatus("cb-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
-    cbIsHost = false; cbCode = code; cbRoomKey = "CB" + code;
+    cbBotMode = false; cbIsHost = false; cbCode = code; cbRoomKey = "CB" + code;
     cbOppName = room.hostName || "Opponent";
     cbGameNumber = room.gameNumber || 1;
     cbResetLocal(room.firstTurnHost !== false);
@@ -824,7 +882,8 @@ function cbDoAction(action) {
   const f = {moves: cbMoves.join(",")};
   f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
   cbPatch(f);
-  if (cbWinnerHost !== null) cbShowWinner(); else cbRender();
+  if (cbWinnerHost !== null) cbShowWinner();
+  else { cbRender(); if (cbBotMode && !cbMyTurn()) cbScheduleBot(); }
   return true;
 }
 function cbTap(pos) {
@@ -857,6 +916,11 @@ function cbShowWinner() {
   show("cb-winner");
 }
 $("cb-rematch").addEventListener("click", () => {
+  if (cbBotMode) {
+    cbStartRematch(!cbFirstHost);
+    if (!cbMyTurn()) cbScheduleBot();
+    return;
+  }
   cbMyRematch = true;
   const f = {}; f[(cbIsHost?"host":"guest")+"Rematch"] = true;
   f[(cbIsHost?"host":"guest")+"Seen"] = Date.now();
@@ -921,11 +985,97 @@ function cbApplyRoom(room) {
   }
 }
 function cbGoHome() {
+  cbBotMode = false; if (cbBotTimer) clearTimeout(cbBotTimer);
   const key = cbRoomKey;
   cbStopPolling(); cbRoomKey = ""; cbCode = "";
   if (key) http("DELETE", "/rooms/" + key).catch(()=>{});
   show("menu");
 }
+
+/* ---------- Char Bhar bot ---------- */
+function cbLegalActions() {
+  const me = cbPlayer(cbTurnHost), opp = cbPlayer(!cbTurnHost), acts = [];
+  if (cbWinnerHost !== null) return acts;
+  if (cbPendingCapture) { cbCapturable(opp).forEach(i => acts.push("X" + i)); return acts; }
+  if (cbToPlace[me] > 0) { cbBoard.forEach((v,i) => { if (!v) acts.push("P" + i); }); return acts; }
+  cbBoard.forEach((v,i) => {
+    if (v !== me) return;
+    const dests = cbPieces(me) === 3
+      ? cbBoard.map((w,j) => w ? -1 : j).filter(j => j >= 0)
+      : CB_ADJ[i].filter(j => !cbBoard[j]);
+    dests.forEach(j => acts.push("M" + i + "-" + j));
+  });
+  return acts;
+}
+function cbSnapshot() {
+  return {b:[...cbBoard], tp:{...cbToPlace}, t:cbTurnHost, pc:cbPendingCapture, w:cbWinnerHost};
+}
+function cbRestore(sn) {
+  cbBoard = [...sn.b]; cbToPlace = {...sn.tp}; cbTurnHost = sn.t;
+  cbPendingCapture = sn.pc; cbWinnerHost = sn.w;
+}
+function cbEvaluate() {  // bot = guest (2), human = host (1)
+  if (cbWinnerHost === false) return 100000;
+  if (cbWinnerHost === true) return -100000;
+  let score = (cbPieces(2) - cbPieces(1)) * 120 + (cbToPlace[2] - cbToPlace[1]) * 5;
+  for (const m of CB_MILLS) {
+    const vals = m.map(i => cbBoard[i]);
+    const bot = vals.filter(v => v === 2).length, hum = vals.filter(v => v === 1).length;
+    if (bot === 3) score += 45;
+    else if (hum === 3) score -= 45;
+    else if (bot === 2 && hum === 0) score += 14;
+    else if (hum === 2 && bot === 0) score -= 14;
+  }
+  return score;
+}
+function cbSearch(depth, alpha, beta) {
+  if (depth === 0 || cbWinnerHost !== null) return cbEvaluate();
+  const acts = cbLegalActions();
+  if (!acts.length) return cbEvaluate();
+  const maximizing = !cbTurnHost;  // bot (guest) maximizes
+  let best = maximizing ? -Infinity : Infinity;
+  for (const a of acts) {
+    const sn = cbSnapshot();
+    cbApply(a);
+    const v = cbSearch(depth - 1, alpha, beta);
+    cbRestore(sn);
+    if (maximizing) { best = Math.max(best, v); alpha = Math.max(alpha, v); }
+    else { best = Math.min(best, v); beta = Math.min(beta, v); }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+function cbBotChoose() {
+  const acts = cbLegalActions();
+  const depth = cbToPlace[2] > 0 ? 3 : 4;
+  let best = -Infinity, options = [];
+  for (const a of acts) {
+    const sn = cbSnapshot();
+    cbApply(a);
+    const v = cbSearch(depth - 1, -Infinity, Infinity) + Math.random() * 2;
+    cbRestore(sn);
+    if (v > best + 0.001) { best = v; options = [a]; }
+    else if (v >= best - 0.001) options.push(a);
+  }
+  return options[Math.floor(Math.random() * options.length)];
+}
+function cbScheduleBot() {
+  if (cbBotTimer) clearTimeout(cbBotTimer);
+  cbBotTimer = setTimeout(() => {
+    if (!cbBotMode || phase !== "cb-game" || cbMyTurn() || cbWinnerHost !== null) return;
+    const action = cbBotChoose();
+    if (action) cbDoAction(action);
+  }, 700 + Math.random() * 600);
+}
+function cbStartBotGame() {
+  if (!cbReadName()) { show("menu"); return; }
+  cbBotMode = true; cbIsHost = true; cbRoomKey = ""; cbCode = "";
+  cbOppName = "Bot 🤖"; cbGameNumber = 1;
+  cbResetLocal(true);
+  show("cb-game"); cbRender();
+}
+$("cb-bot").addEventListener("click", cbStartBotGame);
+
 $("cb-create").addEventListener("click", cbCreate);
 $("cb-join").addEventListener("click", cbJoin);
 $("cb-join-code").addEventListener("input", e => {
