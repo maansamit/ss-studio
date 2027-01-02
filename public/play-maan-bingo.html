@@ -106,6 +106,10 @@
   .cb-point.hint .dot{background:#fff;inset:32%;border:3px solid var(--gold)}
   .cb-point.hint.opp .piece{outline:4px solid var(--red);outline-offset:1px}
   .cb-counts{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--navy);margin-top:6px}
+  #cr-canvas{width:100%;aspect-ratio:1/1;display:block;border-radius:14px;touch-action:none;
+    background:#e8c07a;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  .cr-scores{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--navy);margin-top:6px}
+  input[type=range]{width:100%;margin-top:10px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -135,6 +139,10 @@
     <button class="game-card" id="choose-charbhar">
       <div class="t">⚫ Char Bhar</div>
       <div class="d">The classic 9-9 pieces game — make a row of 3 and capture your opponent's piece.</div>
+    </button>
+    <button class="game-card" id="choose-carrom">
+      <div class="t">🔴 Carrom</div>
+      <div class="d">2-player Carrom — pocket coins, cover the queen, highest score wins.</div>
     </button>
     <div class="status" id="menu-status"></div>
   </section>
@@ -249,6 +257,57 @@
     <button class="btn-ghost" data-cb-home>All Games</button>
   </section>
 
+
+  <section class="card hidden" id="screen-cr-home">
+    <h1>Carrom</h1>
+    <p class="sub">Pocket coins to score — white 20 points, black 10 points, queen 50 points. Pocket the queen and cover it with a coin on your next shot. Pocketing a coin gives you another turn. Pocketing the striker is a foul.</p>
+    <button id="cr-create">Create Game</button>
+    <button id="cr-bot" class="btn-navy">🤖 Play vs Bot</button>
+    <div class="or">OR JOIN A GAME</div>
+    <label for="cr-join-code">Join code</label>
+    <input id="cr-join-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Enter 6-digit join code">
+    <button id="cr-join" class="btn-navy">Join Game</button>
+    <div class="status" id="cr-home-status"></div>
+    <button class="btn-ghost" data-menu>← All Games</button>
+  </section>
+
+  <section class="card hidden" id="screen-cr-waiting">
+    <h1>Game Created</h1>
+    <p class="sub">Share this join code with your friend:</p>
+    <div class="code" id="cr-room-code"></div>
+    <button id="cr-share" class="btn-navy">Share Code</button>
+    <div class="status" id="cr-waiting-status">Waiting for your friend to join&hellip;</div>
+    <button class="btn-ghost" data-cr-home>Cancel</button>
+  </section>
+
+  <section class="card hidden" id="screen-cr-ready">
+    <h1>Ready to Play?</h1>
+    <div class="vs" id="cr-ready-vs"></div>
+    <p class="sub">Both players tap Ready to start the game.</p>
+    <button id="cr-ready-btn">Ready</button>
+    <div class="status" id="cr-ready-status"></div>
+    <button class="btn-ghost" data-cr-home>Leave</button>
+  </section>
+
+  <section class="card hidden" id="screen-cr-game">
+    <div class="cr-scores"><span id="cr-my-score"></span><span id="cr-opp-score"></span></div>
+    <div class="turn" id="cr-turn"></div>
+    <canvas id="cr-canvas" width="720" height="720"></canvas>
+    <label for="cr-striker-pos">Striker position</label>
+    <input id="cr-striker-pos" type="range" min="28" max="72" value="50">
+    <div class="status" id="cr-game-status"></div>
+    <button class="btn-ghost" data-cr-home>Leave game</button>
+  </section>
+
+  <section class="card hidden winner" id="screen-cr-winner">
+    <div class="trophy" id="cr-winner-emoji">🏆</div>
+    <h1 id="cr-winner-title"></h1>
+    <p class="sub" id="cr-winner-sub"></p>
+    <button id="cr-rematch">Play Again</button>
+    <div class="status" id="cr-winner-status"></div>
+    <button class="btn-ghost" data-cr-home>All Games</button>
+  </section>
+
   <div class="foot">
     Maan Bingo by Samit Maan (@MaanGames)<br>
     <a href="/maan-bingo">About the app</a> &middot; <a href="/privacy-policy-maanbingo.html">Privacy Policy</a>
@@ -311,7 +370,7 @@ function patch(fields) {
 
 function show(screen) {
   phase = screen;
-  ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner"].forEach(s =>
+  ["menu","home","waiting","ready","game","winner","cb-home","cb-waiting","cb-ready","cb-game","cb-winner","cr-home","cr-waiting","cr-ready","cr-game","cr-winner"].forEach(s =>
     $("screen-"+s).classList.toggle("hidden", s !== screen));
 }
 function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e) {} }
@@ -1106,6 +1165,556 @@ $("cb-share").addEventListener("click", async () => {
     else { await navigator.clipboard.writeText(text); setStatus("cb-waiting-status", "Code copied. Send it to your friend."); }
   } catch(e) { /* cancelled */ }
 });
+
+/* ================= Carrom ================= */
+// CR-LOGIC-START
+const CR_POCKETS = [[4,4],[96,4],[4,96],[96,96]];
+let crCoins, crTurnHost, crQueenPending, crQueenOwner, crDue, crSeq, crFirstHost, crOver;
+function crInitialCoins() {
+  const coins = [{x:50,y:50,vx:0,vy:0,color:"queen",active:true,owner:null}];
+  for (let i=0;i<6;i++) {
+    const a = i*Math.PI/3;
+    coins.push({x:50+4.5*Math.cos(a), y:50+4.5*Math.sin(a), vx:0,vy:0,
+      color:i%2?"black":"white", active:true, owner:null});
+  }
+  for (let i=0;i<12;i++) {
+    const a = i*Math.PI/6 + Math.PI/12;
+    coins.push({x:50+9*Math.cos(a), y:50+9*Math.sin(a), vx:0,vy:0,
+      color:i%2?"white":"black", active:true, owner:null});
+  }
+  return coins;
+}
+function crResetState(firstHost) {
+  crCoins = crInitialCoins();
+  crTurnHost = firstHost; crFirstHost = firstHost;
+  crQueenPending = null; crQueenOwner = null;
+  crDue = {host:0, guest:0}; crSeq = 0; crOver = false;
+}
+function crScore(host) {
+  let sc = 0;
+  for (const c of crCoins) {
+    if (c.active || c.owner !== (host?"host":"guest")) continue;
+    sc += c.color === "white" ? 20 : c.color === "black" ? 10 : 0;
+  }
+  if (crQueenOwner === (host?"host":"guest")) sc += 50;
+  return sc;
+}
+function crFreeCenterSpot() {
+  for (let r=0;r<40;r+=2.2) {
+    for (let i=0;i<12;i++) {
+      const x = 50 + r*Math.cos(i*Math.PI/6), y = 50 + r*Math.sin(i*Math.PI/6);
+      if (crCoins.every(c => !c.active || Math.hypot(c.x-x,c.y-y) > 4.4)) return {x,y};
+    }
+  }
+  return {x:50,y:50};
+}
+function crReturnCoin(coin) {
+  const spot = crFreeCenterSpot();
+  coin.x = spot.x; coin.y = spot.y; coin.vx = 0; coin.vy = 0;
+  coin.active = true; coin.owner = null;
+}
+// Resolve a finished shot. pocketed = coin indexes pocketed this shot.
+// Returns a message describing what happened.
+function crResolveShot(pocketed, strikerPocketed) {
+  const me = crTurnHost ? "host" : "guest";
+  const queen = crCoins[0];
+  const queenPocketed = pocketed.includes(0);
+  const coinPocketed = pocketed.filter(i => i !== 0);
+  let msg = "", keepTurn = false;
+
+  if (strikerPocketed) {
+    // Foul: coins pocketed this shot return, plus one penalty (due) coin.
+    for (const i of pocketed) crReturnCoin(crCoins[i]);
+    if (crQueenPending === me) { crReturnCoin(queen); crQueenPending = null; }
+    const mine = crCoins.filter(c => !c.active && c.owner === me && c.color !== "queen");
+    if (mine.length) crReturnCoin(mine[mine.length-1]);
+    else crDue[me]++;
+    msg = "Foul! Striker pocketed. Penalty coin returned to the center.";
+  } else if (coinPocketed.length || queenPocketed) {
+    const remainingCoins = crCoins.filter(c => c.active && c.color !== "queen").length;
+    const queenCoveredNow = crQueenOwner !== null ||
+      (queenPocketed && coinPocketed.length > 0) ||
+      (crQueenPending === me && coinPocketed.length > 0);
+    if (remainingCoins === 0 && !queenCoveredNow) {
+      // Last coin pocketed before queen is covered: foul, both return.
+      for (const i of pocketed) crReturnCoin(crCoins[i]);
+      if (!queen.active) crReturnCoin(queen);
+      crQueenPending = null;
+      msg = "Foul! The last coin cannot be pocketed before the queen is covered. Both return to the center.";
+    } else {
+      for (const i of coinPocketed) crCoins[i].owner = me;
+      if (queenPocketed && coinPocketed.length) {
+        crQueenOwner = me; queen.owner = me; msg = "Queen covered! +50 points.";
+      } else if (queenPocketed) {
+        crQueenPending = me; msg = "Queen pocketed! Pocket a coin on your next shot to cover it.";
+      } else if (crQueenPending === me) {
+        crQueenPending = null; crQueenOwner = me; queen.owner = me;
+        msg = "Queen covered! +50 points.";
+      }
+      if (crDue[me] > 0 && coinPocketed.length) {
+        crReturnCoin(crCoins[coinPocketed[0]]);
+        crDue[me]--;
+        msg = (msg ? msg + " " : "") + "Due coin returned to the center.";
+        keepTurn = coinPocketed.length > 1 || queenPocketed;
+      } else keepTurn = true;
+    }
+  } else {
+    if (crQueenPending === me) {
+      crReturnCoin(queen); crQueenPending = null;
+      msg = "Queen not covered. It returns to the center.";
+    }
+  }
+  if (!keepTurn) crTurnHost = !crTurnHost;
+  crOver = crCoins.every(c => !c.active) && crQueenOwner !== null;
+  return msg;
+}
+function crStateJson() {
+  return JSON.stringify({coins:crCoins.map(c=>[+c.x.toFixed(2),+c.y.toFixed(2),c.active?1:0,c.owner]),
+    turnHost:crTurnHost, queenPending:crQueenPending, queenOwner:crQueenOwner,
+    due:crDue, seq:crSeq, over:crOver, firstHost:crFirstHost});
+}
+function crLoadState(json) {
+  const st = JSON.parse(json);
+  const fresh = crInitialCoins();
+  crCoins = fresh.map((c,i) => ({...c, x:st.coins[i][0], y:st.coins[i][1],
+    active:!!st.coins[i][2], owner:st.coins[i][3]}));
+  crTurnHost = st.turnHost; crQueenPending = st.queenPending;
+  crQueenOwner = st.queenOwner; crDue = st.due; crSeq = st.seq;
+  crOver = st.over; crFirstHost = st.firstHost;
+}
+// CR-LOGIC-END
+
+let crIsHost = false, crRoomKey = "", crCode = "", crOppName = "Opponent";
+let crMyReady = false, crOppReady = false, crMyRematch = false, crOppRematch = false;
+let crGameNumber = 1, crBotMode = false, crSimulating = false, crBotTimer = null;
+let crPollTimer = null, crPollCount = 0, crStriker = null, crAim = null, crLastMsg = "";
+const crMyTurn = () => crTurnHost === crIsHost;
+function crPatch(fields) { if (crRoomKey) http("PATCH", "/rooms/" + crRoomKey, fields).catch(()=>{}); }
+function crStrikerStart() {
+  const pos = +$("cr-striker-pos").value;
+  return crIsHost ? {x:pos, y:84} : {x:100-pos, y:16};
+}
+async function crCreate() {
+  if (!cbReadName()) { show("menu"); return; }
+  $("cr-create").disabled = true;
+  setStatus("cr-home-status", "Creating your game…");
+  try {
+    let created = false, code = "";
+    crResetState(true);
+    for (let a=0;a<8 && !created;a++) {
+      code = String(100000 + Math.floor(Math.random()*900000));
+      const got = await http("GET", "/rooms/CR" + code);
+      if (got.status === 200 && (got.text === "null" || !got.text.trim())) {
+        const room = {game:"carrom", hostName:myName, guestName:"",
+          hostReady:false, guestReady:false, state:crStateJson(), shot:"",
+          gameNumber:1, hostRematch:false, guestRematch:false,
+          hostSeen:Date.now(), guestSeen:0, createdAt:Date.now()};
+        const put = await http("PUT", "/rooms/CR" + code, room);
+        if (put.status === 200) created = true;
+      }
+    }
+    if (!created) throw new Error("create");
+    crBotMode = false; crIsHost = true; crCode = code; crRoomKey = "CR" + code; crGameNumber = 1;
+    crResetLocal();
+    $("cr-room-code").textContent = code;
+    setStatus("cr-waiting-status", "Waiting for your friend to join…");
+    show("cr-waiting"); crStartPolling();
+  } catch(e) {
+    setStatus("cr-home-status", "Could not create the game. Check your internet and try again.", true);
+  } finally { $("cr-create").disabled = false; }
+}
+async function crJoin() {
+  if (!cbReadName()) { show("menu"); return; }
+  const code = $("cr-join-code").value.trim();
+  if (code.length !== 6) { setStatus("cr-home-status", "Enter the 6-digit join code.", true); return; }
+  $("cr-join").disabled = true;
+  setStatus("cr-home-status", "Joining game…");
+  try {
+    const got = await http("GET", "/rooms/CR" + code);
+    if (got.status !== 200) throw new Error("server");
+    const room = JSON.parse(got.text || "null");
+    if (!room || room.game !== "carrom") { setStatus("cr-home-status", "Game not found. Check the join code and try again.", true); return; }
+    if (room.guestName) { setStatus("cr-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
+    crBotMode = false; crIsHost = false; crCode = code; crRoomKey = "CR" + code;
+    crOppName = room.hostName || "Opponent";
+    crGameNumber = room.gameNumber || 1;
+    crLoadState(room.state);
+    crResetLocal();
+    crPatch({guestName:myName, guestSeen:Date.now()});
+    crShowReady(); crStartPolling();
+  } catch(e) {
+    setStatus("cr-home-status", "Could not reach the server. Check your internet and try again.", true);
+  } finally { $("cr-join").disabled = false; }
+}
+function crResetLocal() {
+  crMyReady = false; crOppReady = false; crMyRematch = false; crOppRematch = false;
+  crSimulating = false; crAim = null; crLastMsg = "";
+}
+function crShowReady() {
+  $("cr-ready-vs").textContent = myName + "  vs  " + crOppName;
+  const btn = $("cr-ready-btn");
+  btn.disabled = crMyReady;
+  btn.textContent = crMyReady ? "Ready ✓" : "Ready";
+  setStatus("cr-ready-status", crMyReady ? "Waiting for " + crOppName + " to tap Ready…" : "");
+  show("cr-ready");
+}
+$("cr-ready-btn").addEventListener("click", () => {
+  crMyReady = true;
+  const f = {}; f[(crIsHost?"host":"guest")+"Ready"] = true;
+  f[(crIsHost?"host":"guest")+"Seen"] = Date.now();
+  crPatch(f); crShowReady(); crMaybeStart();
+});
+function crMaybeStart() {
+  if (phase === "cr-ready" && crMyReady && crOppReady) { show("cr-game"); crRender(); }
+  else if (phase === "cr-ready" && crOppReady && !crMyReady)
+    setStatus("cr-ready-status", crOppName + " is ready. Tap Ready to start.");
+}
+function crRender() {
+  $("cr-my-score").textContent = myName + ": " + crScore(crIsHost) + " pts";
+  $("cr-opp-score").textContent = crOppName + ": " + crScore(!crIsHost) + " pts";
+  const turn = $("cr-turn");
+  if (crOver) { turn.textContent = "Game over"; turn.classList.add("wait"); }
+  else if (crSimulating) { turn.textContent = "Shot in progress…"; turn.classList.add("wait"); }
+  else if (crMyTurn()) {
+    turn.textContent = crQueenPending === (crIsHost?"host":"guest")
+      ? "Your turn — pocket a coin to cover the queen!"
+      : "Your turn — set the striker, drag to aim, release to shoot";
+    turn.classList.remove("wait");
+  } else { turn.textContent = crOppName + "'s turn"; turn.classList.add("wait"); }
+  $("cr-striker-pos").disabled = !crMyTurn() || crSimulating || crOver;
+  if (crLastMsg) setStatus("cr-game-status", crLastMsg);
+  crDraw();
+}
+function crDraw() {
+  const cv = $("cr-canvas"), ctx = cv.getContext("2d");
+  const W = cv.width, S = W/100;
+  ctx.save();
+  ctx.clearRect(0,0,W,W);
+  if (!crIsHost) { ctx.translate(W,W); ctx.rotate(Math.PI); }
+  // board
+  ctx.fillStyle = "#eec98c"; ctx.fillRect(0,0,W,W);
+  ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 3;
+  ctx.strokeRect(2*S,2*S,96*S,96*S);
+  ctx.strokeStyle = "#b03a2e"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(50*S,50*S,11*S,0,7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(50*S,50*S,3.4*S,0,7); ctx.stroke();
+  // baselines
+  for (const y of [16,84]) {
+    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(24*S,y*S); ctx.lineTo(76*S,y*S); ctx.stroke();
+    for (const x of [24,76]) { ctx.beginPath(); ctx.arc(x*S,y*S,3.2*S,0,7); ctx.stroke(); }
+  }
+  for (const x of [16,84]) {
+    ctx.beginPath(); ctx.moveTo(x*S,24*S); ctx.lineTo(x*S,76*S); ctx.stroke();
+    for (const y of [24,76]) { ctx.beginPath(); ctx.arc(x*S,y*S,3.2*S,0,7); ctx.stroke(); }
+  }
+  // pockets
+  for (const [px,py] of CR_POCKETS) {
+    ctx.fillStyle = "#1a1a1a";
+    ctx.beginPath(); ctx.arc(px*S,py*S,4.9*S,0,7); ctx.fill();
+  }
+  // coins
+  for (const c of crCoins) {
+    if (!c.active) continue;
+    ctx.fillStyle = c.color === "queen" ? "#d81b3a" : c.color === "white" ? "#fdf6e3" : "#2b2b2b";
+    ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(c.x*S,c.y*S,2.1*S,0,7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(c.x*S,c.y*S,1.15*S,0,7); ctx.stroke();
+  }
+  // striker
+  const st = crStriker || (crMyTurn() && !crOver ? crStrikerStart() : null);
+  if (st) {
+    ctx.fillStyle = "#f5f5f5"; ctx.strokeStyle = "#c0392b"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(st.x*S,st.y*S,2.7*S,0,7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#c0392b";
+    ctx.beginPath(); ctx.arc(st.x*S,st.y*S,0.8*S,0,7); ctx.fill();
+  }
+  // aim arrow
+  if (crAim && st) {
+    ctx.strokeStyle = "#0a7d74"; ctx.lineWidth = 4;
+    ctx.setLineDash([10,8]);
+    ctx.beginPath(); ctx.moveTo(st.x*S,st.y*S);
+    ctx.lineTo((st.x+crAim.dx*crAim.power*0.35)*S,(st.y+crAim.dy*crAim.power*0.35)*S);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+function crSimulate(sx, sy, vx, vy, done) {
+  crSimulating = true;
+  crStriker = {x:sx, y:sy, vx, vy};
+  const pocketed = [];
+  let strikerPocketed = false;
+  const bodies = () => [...crCoins.map((c,i)=>({...c,idx:i})).filter(c=>c.active), {...crStriker,idx:-1}];
+  let last = performance.now(), acc = 0;
+  const step = (dt) => {
+    const all = [];
+    crCoins.forEach((c,i) => { if (c.active) all.push({o:c, r:2.1, m:1, idx:i}); });
+    if (!strikerPocketed) all.push({o:crStriker, r:2.7, m:1.7, idx:-1});
+    for (const b of all) {
+      b.o.x += b.o.vx*dt; b.o.y += b.o.vy*dt;
+      const damp = Math.exp(-0.85*dt);
+      b.o.vx *= damp; b.o.vy *= damp;
+      if (Math.hypot(b.o.vx,b.o.vy) < 1.4) { b.o.vx = 0; b.o.vy = 0; }
+      // pockets
+      for (const [px,py] of CR_POCKETS) {
+        if (Math.hypot(b.o.x-px,b.o.y-py) < 4.7) {
+          b.o.vx = 0; b.o.vy = 0;
+          if (b.idx === -1) strikerPocketed = true;
+          else if (b.o.active) { b.o.active = false; pocketed.push(b.idx); buzz(60); }
+        }
+      }
+      if (b.idx >= 0 && !b.o.active) continue;
+      if (b.idx === -1 && strikerPocketed) continue;
+      // walls
+      if (b.o.x < 2+b.r) { b.o.x = 2+b.r; b.o.vx = Math.abs(b.o.vx)*0.72; }
+      if (b.o.x > 98-b.r) { b.o.x = 98-b.r; b.o.vx = -Math.abs(b.o.vx)*0.72; }
+      if (b.o.y < 2+b.r) { b.o.y = 2+b.r; b.o.vy = Math.abs(b.o.vy)*0.72; }
+      if (b.o.y > 98-b.r) { b.o.y = 98-b.r; b.o.vy = -Math.abs(b.o.vy)*0.72; }
+    }
+    // collisions
+    for (let i=0;i<all.length;i++) for (let j=i+1;j<all.length;j++) {
+      const A = all[i], B = all[j];
+      if (A.idx>=0 && !A.o.active) continue;
+      if (B.idx>=0 && !B.o.active) continue;
+      const dx = B.o.x-A.o.x, dy = B.o.y-A.o.y;
+      const dist = Math.hypot(dx,dy), min = A.r+B.r;
+      if (dist > 0 && dist < min) {
+        const nx = dx/dist, ny = dy/dist, overlap = (min-dist)/2;
+        A.o.x -= nx*overlap; A.o.y -= ny*overlap;
+        B.o.x += nx*overlap; B.o.y += ny*overlap;
+        const rvx = B.o.vx-A.o.vx, rvy = B.o.vy-A.o.vy;
+        const rel = rvx*nx + rvy*ny;
+        if (rel < 0) {
+          const imp = -(1.92)*rel/(1/A.m + 1/B.m);
+          A.o.vx -= imp*nx/A.m; A.o.vy -= imp*ny/A.m;
+          B.o.vx += imp*nx/B.m; B.o.vy += imp*ny/B.m;
+        }
+      }
+    }
+  };
+  const frame = (now) => {
+    acc += Math.min(0.05, (now-last)/1000); last = now;
+    while (acc > 1/240) { step(1/240); acc -= 1/240; }
+    crDraw();
+    const moving = crCoins.some(c => c.active && (c.vx||c.vy)) ||
+      (!strikerPocketed && (crStriker.vx || crStriker.vy));
+    if (moving) requestAnimationFrame(frame);
+    else {
+      crSimulating = false; crStriker = null;
+      done(pocketed, strikerPocketed);
+    }
+  };
+  requestAnimationFrame(frame);
+}
+function crShoot(sx, sy, angle, power) {
+  const vx = Math.cos(angle)*power, vy = Math.sin(angle)*power;
+  crAim = null;
+  crRender();
+  crSimulate(sx, sy, vx, vy, (pocketed, strikerPocketed) => {
+    const msg = crResolveShot(pocketed, strikerPocketed);
+    crLastMsg = msg;
+    buzz(pocketed.length ? [90,40,140] : 35);
+    crSeq++;
+    if (!crBotMode) {
+      const f = {state:crStateJson(),
+        shot:JSON.stringify({seq:crSeq, sx, sy, angle, power})};
+      f[(crIsHost?"host":"guest")+"Seen"] = Date.now();
+      crPatch(f);
+    }
+    if (crOver) crShowWinner(); else crRender();
+    if (crBotMode && !crOver && !crMyTurn()) crScheduleBot();
+  });
+}
+function crCanvasPos(e) {
+  const r = $("cr-canvas").getBoundingClientRect();
+  let x = (e.clientX-r.left)/r.width*100, y = (e.clientY-r.top)/r.height*100;
+  if (!crIsHost) { x = 100-x; y = 100-y; }
+  return {x,y};
+}
+$("cr-canvas").addEventListener("pointerdown", e => {
+  if (phase !== "cr-game" || !crMyTurn() || crSimulating || crOver) return;
+  crAim = {dx:0, dy:crIsHost?-1:1, power:0};
+  crAimUpdate(e);
+});
+$("cr-canvas").addEventListener("pointermove", e => { if (crAim) crAimUpdate(e); });
+$("cr-canvas").addEventListener("pointerup", e => {
+  if (!crAim) return;
+  const aim = crAim; crAim = null;
+  if (aim.power < 18) { crDraw(); return; }
+  const st = crStrikerStart();
+  crShoot(st.x, st.y, Math.atan2(aim.dy, aim.dx), aim.power);
+});
+function crAimUpdate(e) {
+  const st = crStrikerStart(), pos = crCanvasPos(e);
+  let dx = pos.x-st.x, dy = pos.y-st.y;
+  const len = Math.hypot(dx,dy) || 1;
+  crAim = {dx:dx/len, dy:dy/len, power:Math.min(135, Math.max(0, len*2.6))};
+  crDraw();
+}
+$("cr-striker-pos").addEventListener("input", () => { if (!crSimulating) crDraw(); });
+function crShowWinner() {
+  const my = crScore(crIsHost), opp = crScore(!crIsHost);
+  const iWon = my > opp, draw = my === opp;
+  $("cr-winner-emoji").textContent = draw ? "🤝" : iWon ? "🏆" : "🔴";
+  $("cr-winner-title").textContent = draw ? "Match Drawn!" : (iWon ? myName : crOppName) + " wins!";
+  $("cr-winner-sub").textContent = myName + " " + my + " pts — " + crOppName + " " + opp + " pts";
+  const btn = $("cr-rematch");
+  btn.disabled = crMyRematch;
+  btn.textContent = crMyRematch ? "Waiting for " + crOppName + "…" : "Play Again";
+  setStatus("cr-winner-status", (!crMyRematch && crOppRematch) ? crOppName + " wants to play again." : "");
+  show("cr-winner");
+}
+$("cr-rematch").addEventListener("click", () => {
+  if (crBotMode) {
+    crResetState(!crFirstHost); crLastMsg = "";
+    show("cr-game"); crRender();
+    if (!crMyTurn()) crScheduleBot();
+    return;
+  }
+  crMyRematch = true;
+  const f = {}; f[(crIsHost?"host":"guest")+"Rematch"] = true;
+  f[(crIsHost?"host":"guest")+"Seen"] = Date.now();
+  crPatch(f); crShowWinner();
+});
+function crStartRematch(firstHost) {
+  crGameNumber++;
+  crResetState(firstHost);
+  crMyRematch = false; crOppRematch = false; crLastMsg = "";
+  show("cr-game"); crRender();
+}
+function crStartPolling() {
+  crStopPolling(); crPollCount = 0;
+  const tick = async () => {
+    if (!crRoomKey) return;
+    crPollCount++;
+    try {
+      if (crPollCount % 4 === 0) {
+        const f = {}; f[(crIsHost?"host":"guest")+"Seen"] = Date.now();
+        await http("PATCH", "/rooms/" + crRoomKey, f);
+      }
+      const got = await http("GET", "/rooms/" + crRoomKey);
+      if (got.status === 200 && got.text && got.text !== "null")
+        crApplyRoom(JSON.parse(got.text));
+    } catch(e) { /* keep polling */ }
+    crPollTimer = setTimeout(tick, 900);
+  };
+  tick();
+}
+function crStopPolling() { if (crPollTimer) clearTimeout(crPollTimer); crPollTimer = null; }
+function crApplyRoom(room) {
+  const theirName = room[(crIsHost?"guest":"host")+"Name"] || "";
+  if (theirName) crOppName = theirName;
+  crOppReady = !!room[(crIsHost?"guest":"host")+"Ready"];
+  crOppRematch = !!room[(crIsHost?"guest":"host")+"Rematch"];
+  const roomGame = room.gameNumber || crGameNumber;
+  if (phase === "cr-waiting") {
+    if (crIsHost && theirName) crShowReady();
+  } else if (phase === "cr-ready") {
+    $("cr-ready-vs").textContent = myName + "  vs  " + crOppName;
+    crMaybeStart();
+  } else if (phase === "cr-game") {
+    if (crSimulating) return;
+    const st = JSON.parse(room.state);
+    if (st.seq > crSeq) {
+      let shot = null;
+      try { shot = JSON.parse(room.shot || "null"); } catch(e) {}
+      if (shot && shot.seq === st.seq) {
+        crSimulate(shot.sx, shot.sy,
+          Math.cos(shot.angle)*shot.power, Math.sin(shot.angle)*shot.power,
+          () => { crLoadState(room.state); if (crOver) crShowWinner(); else crRender(); });
+      } else {
+        crLoadState(room.state);
+        if (crOver) crShowWinner(); else crRender();
+      }
+    }
+  } else if (phase === "cr-winner") {
+    if (roomGame > crGameNumber) {
+      crGameNumber = roomGame - 1;
+      crLoadState(room.state);
+      crStartRematch(crFirstHost);
+      crLoadState(room.state);
+      crRender();
+    } else if (crIsHost && crMyRematch && crOppRematch) {
+      const newFirst = !crFirstHost;
+      crResetState(newFirst);
+      crPatch({state:crStateJson(), shot:"", hostRematch:false, guestRematch:false,
+        hostReady:true, guestReady:true, gameNumber:crGameNumber+1, hostSeen:Date.now()});
+      crStartRematch(newFirst);
+    } else crShowWinner();
+  }
+}
+function crGoHome() {
+  crBotMode = false; if (crBotTimer) clearTimeout(crBotTimer);
+  const key = crRoomKey;
+  crStopPolling(); crRoomKey = ""; crCode = "";
+  if (key) http("DELETE", "/rooms/" + key).catch(()=>{});
+  show("menu");
+}
+/* ---------- Carrom bot (same rules as everyone) ---------- */
+function crBotChoose() {
+  // Bot is guest: striker on y=16 baseline, shoots downwards.
+  let best = null;
+  const targets = crCoins.map((c,i)=>({...c,idx:i})).filter(c=>c.active);
+  for (const coin of targets) {
+    for (const [px,py] of CR_POCKETS) {
+      if (py < 50) continue;  // aim at far pockets
+      const dx = px-coin.x, dy = py-coin.y, d = Math.hypot(dx,dy);
+      const ux = dx/d, uy = dy/d;
+      // contact point: striker center when it touches coin
+      const cx = coin.x - ux*4.8, cy = coin.y - uy*4.8;
+      if (cy < 20) continue;
+      // striker x on baseline so shot passes through contact point
+      const t = (16-cy)/((coin.y-cy)||1);
+      let sx = cx + (cx-coin.x)*0; // start from contact x, refine below
+      sx = cx - ux*((cy-16)/(uy||1));
+      if (sx < 28 || sx > 72) continue;
+      const angle = Math.atan2(cy-16, cx-sx);
+      const dist = Math.hypot(cx-sx, cy-16);
+      const value = coin.color === "queen" ? 50 : coin.color === "white" ? 20 : 10;
+      const score = value - d*0.35 - dist*0.15 + Math.random()*6;
+      if (!best || score > best.score)
+        best = {sx, angle, power:Math.min(130, 55 + dist*0.75 + d*0.45), score};
+    }
+  }
+  if (!best) {
+    const coin = targets[0] || {x:50,y:50};
+    best = {sx:50, angle:Math.atan2(coin.y-16, coin.x-50), power:95};
+  }
+  best.angle += (Math.random()-0.5)*0.022;  // small human-like error
+  return best;
+}
+function crScheduleBot() {
+  if (crBotTimer) clearTimeout(crBotTimer);
+  crBotTimer = setTimeout(() => {
+    if (!crBotMode || phase !== "cr-game" || crMyTurn() || crOver || crSimulating) return;
+    const shot = crBotChoose();
+    crShoot(shot.sx, 16, shot.angle, shot.power);
+  }, 800);
+}
+function crStartBotGame() {
+  if (!cbReadName()) { show("menu"); return; }
+  crBotMode = true; crIsHost = true; crRoomKey = ""; crCode = "";
+  crOppName = "Bot 🤖"; crGameNumber = 1;
+  crResetState(true); crResetLocal();
+  show("cr-game"); crRender();
+}
+$("cr-create").addEventListener("click", crCreate);
+$("cr-join").addEventListener("click", crJoin);
+$("cr-bot").addEventListener("click", crStartBotGame);
+$("cr-join-code").addEventListener("input", e => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+});
+$("cr-share").addEventListener("click", async () => {
+  const text = "Play Carrom with me! Open this link and join with code " + crCode +
+               ": " + location.origin + location.pathname;
+  try {
+    if (navigator.share) await navigator.share({title:"Carrom", text});
+    else { await navigator.clipboard.writeText(text); setStatus("cr-waiting-status", "Code copied. Send it to your friend."); }
+  } catch(e) { /* cancelled */ }
+});
+document.querySelectorAll("[data-cr-home]").forEach(b => b.addEventListener("click", crGoHome));
+$("choose-carrom").addEventListener("click", () => { if (cbReadName()) show("cr-home"); });
+
 document.querySelectorAll("[data-cb-home]").forEach(b => b.addEventListener("click", cbGoHome));
 document.querySelectorAll("[data-menu]").forEach(b => b.addEventListener("click", () => show("menu")));
 $("choose-bingo").addEventListener("click", () => { if (cbReadName()) show("home"); });
