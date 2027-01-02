@@ -122,6 +122,9 @@
   .ch-sq .bp{color:#0a0a0a;-webkit-text-stroke:1px rgba(255,255,255,.55);text-shadow:0 2px 3px rgba(0,0,0,.35)}
   .ch-promo{display:flex;gap:8px;margin-top:10px}
   .ch-promo button{margin-top:0;font-size:30px;padding:6px}
+  .series-bar{margin-top:10px;padding:9px 12px;border-radius:12px;background:#eef6f5;
+    border:2px solid var(--border);color:var(--navy);font-weight:800;font-size:15px;text-align:center}
+  .series-bar .lbl{display:block;font-size:11px;letter-spacing:1.5px;color:var(--muted);font-weight:700}
   .hidden{display:none!important}
 </style>
 </head>
@@ -201,6 +204,7 @@
 
   <!-- Game -->
   <section class="card hidden" id="screen-game">
+    <div class="series-bar" id="series-bingo"></div>
     <div class="bingo-row" id="my-bingo"></div>
     <div class="bingo-row opp" id="opp-bingo"></div>
     <div class="turn" id="turn"></div>
@@ -218,6 +222,7 @@
     <h1 id="winner-title"></h1>
     <div class="bingo-row" id="winner-bingo"></div>
     <p class="sub" id="winner-sub"></p>
+    <div class="series-bar" id="series-bingo-w"></div>
     <button id="btn-rematch">Play Again</button>
     <div class="status" id="winner-status"></div>
     <button class="btn-ghost" data-home>Home</button>
@@ -257,6 +262,7 @@
   </section>
 
   <section class="card hidden" id="screen-cb-game">
+    <div class="series-bar" id="series-cb"></div>
     <div class="cb-counts"><span id="cb-my-count"></span><span id="cb-opp-count"></span></div>
     <div class="turn" id="cb-turn"></div>
     <div class="cb-wrap" id="cb-board"></div>
@@ -268,6 +274,7 @@
     <div class="trophy" id="cb-winner-emoji">🏆</div>
     <h1 id="cb-winner-title"></h1>
     <p class="sub" id="cb-winner-sub"></p>
+    <div class="series-bar" id="series-cb-w"></div>
     <button id="cb-rematch">Play Again</button>
     <div class="status" id="cb-winner-status"></div>
     <button class="btn-ghost" data-cb-home>All Games</button>
@@ -306,6 +313,7 @@
   </section>
 
   <section class="card hidden" id="screen-cr-game">
+    <div class="series-bar" id="series-cr"></div>
     <div class="cr-scores"><span id="cr-my-score"></span><span id="cr-opp-score"></span></div>
     <div class="turn" id="cr-turn"></div>
     <canvas id="cr-canvas" width="1080" height="1080"></canvas>
@@ -319,6 +327,7 @@
     <div class="trophy" id="cr-winner-emoji">🏆</div>
     <h1 id="cr-winner-title"></h1>
     <p class="sub" id="cr-winner-sub"></p>
+    <div class="series-bar" id="series-cr-w"></div>
     <button id="cr-rematch">Play Again</button>
     <div class="status" id="cr-winner-status"></div>
     <button class="btn-ghost" data-cr-home>All Games</button>
@@ -357,6 +366,7 @@
   </section>
 
   <section class="card hidden" id="screen-ch-game">
+    <div class="series-bar" id="series-ch"></div>
     <div class="cr-scores"><span id="ch-my-name"></span><span id="ch-opp-name"></span></div>
     <div class="turn" id="ch-turn"></div>
     <div class="ch-board" id="ch-board"></div>
@@ -369,6 +379,7 @@
     <div class="trophy" id="ch-winner-emoji">🏆</div>
     <h1 id="ch-winner-title"></h1>
     <p class="sub" id="ch-winner-sub"></p>
+    <div class="series-bar" id="series-ch-w"></div>
     <button id="ch-rematch">Play Again</button>
     <div class="status" id="ch-winner-status"></div>
     <button class="btn-ghost" data-ch-home>All Games</button>
@@ -440,6 +451,28 @@ function show(screen) {
     $("screen-"+s).classList.toggle("hidden", s !== screen));
 }
 function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e) {} }
+
+/* ---------- Series score: games won across Play Again rematches ---------- */
+const series = {};
+function seriesReset(key) { series[key] = {me:0, opp:0, draw:0, counted:new Set()}; }
+function seriesRecord(key, gameId, result) {
+  if (!series[key]) seriesReset(key);
+  const st = series[key];
+  if (st.counted.has(gameId)) return;
+  st.counted.add(gameId);
+  if (result === "me") st.me++; else if (result === "opp") st.opp++; else st.draw++;
+}
+function seriesHtml(key, meName, oppName) {
+  if (!series[key]) seriesReset(key);
+  const st = series[key];
+  let t = meName + " " + st.me + " — " + st.opp + " " + oppName;
+  if (st.draw) t += "  ·  Draw " + st.draw;
+  return '<span class="lbl">GAMES WON</span>' + t;
+}
+function seriesRender(key, ids, meName, oppName) {
+  const html = seriesHtml(key, meName, oppName);
+  ids.forEach(id => { const el = $(id); if (el) el.innerHTML = html; });
+}
 function setStatus(id, msg, err) {
   const el = $(id); el.textContent = msg || ""; el.classList.toggle("err", !!err);
 }
@@ -475,7 +508,7 @@ async function createGame() {
       }
     }
     if (!created) throw new Error("create failed");
-    botMode = false; isHost = true; roomCode = code; gameNumber = 1; firstTurnHost = true;
+    botMode = false; isHost = true; roomCode = code; gameNumber = 1; firstTurnHost = true; seriesReset("bingo");
     resetLocal();
     $("room-code").textContent = code;
     setStatus("waiting-status", "Waiting for your friend to join…");
@@ -498,7 +531,7 @@ async function joinGame() {
     const room = JSON.parse(got.text || "null");
     if (!room) { setStatus("home-status", "Game not found. Check the join code and try again.", true); return; }
     if (room.guestName) { setStatus("home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
-    botMode = false; isHost = false; roomCode = code;
+    botMode = false; isHost = false; roomCode = code; seriesReset("bingo");
     oppName = room.hostName || "Opponent";
     gameNumber = room.gameNumber || 1;
     firstTurnHost = room.firstTurnHost !== false;
@@ -556,6 +589,7 @@ function bingoHtml(name, count) {
   return name + " &nbsp;" + letters;
 }
 function renderGame() {
+  seriesRender("bingo", ["series-bingo"], myName, oppName);
   const mine = completedLines(myBoard), theirs = completedLines(oppBoard);
   $("my-bingo").innerHTML = bingoHtml(myName, mine.length);
   $("opp-bingo").innerHTML = bingoHtml(oppName, theirs.length);
@@ -609,6 +643,8 @@ function checkWinner(moverIsHost) {
 }
 function showWinner() {
   const iWon = winnerIsMe === true;
+  seriesRecord("bingo", gameNumber, iWon ? "me" : "opp");
+  seriesRender("bingo", ["series-bingo", "series-bingo-w"], myName, oppName);
   $("winner-emoji").textContent = iWon ? "🏆" : "🎲";
   $("winner-title").textContent = (iWon ? myName : oppName) + " Wins — BINGO!";
   $("winner-bingo").innerHTML = bingoHtml(myName, completedLines(myBoard).length) +
@@ -797,7 +833,7 @@ function scheduleBotMove() {
 function startBotGame() {
   if (!readName()) return;
   botMode = true; isHost = true; roomCode = "";
-  oppName = "Bot 🤖"; gameNumber = 1; firstTurnHost = true;
+  oppName = "Bot 🤖"; gameNumber = 1; firstTurnHost = true; seriesReset("bingo");
   resetLocal();
   oppBoard = randomBoard();
   myReady = true; oppReady = true;
@@ -908,7 +944,7 @@ async function cbCreate() {
       }
     }
     if (!created) throw new Error("create");
-    cbBotMode = false; cbIsHost = true; cbCode = code; cbRoomKey = "CB" + code; cbGameNumber = 1;
+    cbBotMode = false; cbIsHost = true; cbCode = code; cbRoomKey = "CB" + code; cbGameNumber = 1; seriesReset("cb");
     cbResetLocal(true);
     $("cb-room-code").textContent = code;
     setStatus("cb-waiting-status", "Waiting for your friend to join…");
@@ -931,7 +967,7 @@ async function cbJoin() {
     if (room.guestName) { setStatus("cb-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
     cbBotMode = false; cbIsHost = false; cbCode = code; cbRoomKey = "CB" + code;
     cbOppName = room.hostName || "Opponent";
-    cbGameNumber = room.gameNumber || 1;
+    cbGameNumber = room.gameNumber || 1; seriesReset("cb");
     cbResetLocal(room.firstTurnHost !== false);
     cbPatch({guestName:myName, guestSeen:Date.now()});
     cbShowReady(); cbStartPolling();
@@ -966,6 +1002,7 @@ function cbMaybeStart() {
 const CB_XY = [[0,0],[3,0],[6,0],[1,1],[3,1],[5,1],[2,2],[3,2],[4,2],[0,3],[1,3],[2,3],
   [4,3],[5,3],[6,3],[2,4],[3,4],[4,4],[1,5],[3,5],[5,5],[0,6],[3,6],[6,6]];
 function cbRender() {
+  seriesRender("cb", ["series-cb"], myName, cbOppName);
   const me = cbMyPlayer(), opp = cbPlayer(!cbIsHost);
   $("cb-my-count").textContent = "🟢 " + myName + ": " + cbPieces(me) + " pieces" +
     (cbToPlace[me] ? " (+" + cbToPlace[me] + " to place)" : "");
@@ -1049,6 +1086,8 @@ function cbTap(pos) {
 }
 function cbShowWinner() {
   const iWon = cbWinnerHost === cbIsHost;
+  seriesRecord("cb", cbGameNumber, iWon ? "me" : "opp");
+  seriesRender("cb", ["series-cb", "series-cb-w"], myName, cbOppName);
   $("cb-winner-emoji").textContent = iWon ? "🏆" : "⚫";
   $("cb-winner-title").textContent = (iWon ? myName : cbOppName) + " wins!";
   $("cb-winner-sub").textContent = iWon ? "Congratulations! You won Char Bhar."
@@ -1212,7 +1251,7 @@ function cbScheduleBot() {
 function cbStartBotGame() {
   if (!cbReadName()) { show("menu"); return; }
   cbBotMode = true; cbIsHost = true; cbRoomKey = ""; cbCode = "";
-  cbOppName = "Bot 🤖"; cbGameNumber = 1;
+  cbOppName = "Bot 🤖"; cbGameNumber = 1; seriesReset("cb");
   cbResetLocal(true);
   show("cb-game"); cbRender();
 }
@@ -1380,7 +1419,7 @@ async function crCreate() {
       }
     }
     if (!created) throw new Error("create");
-    crBotMode = false; crIsHost = true; crCode = code; crRoomKey = "CR" + code; crGameNumber = 1;
+    crBotMode = false; crIsHost = true; crCode = code; crRoomKey = "CR" + code; crGameNumber = 1; seriesReset("cr");
     crResetLocal();
     $("cr-room-code").textContent = code;
     setStatus("cr-waiting-status", "Waiting for your friend to join…");
@@ -1403,7 +1442,7 @@ async function crJoin() {
     if (room.guestName) { setStatus("cr-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
     crBotMode = false; crIsHost = false; crCode = code; crRoomKey = "CR" + code;
     crOppName = room.hostName || "Opponent";
-    crGameNumber = room.gameNumber || 1;
+    crGameNumber = room.gameNumber || 1; seriesReset("cr");
     crLoadState(room.state);
     crResetLocal();
     crPatch({guestName:myName, guestSeen:Date.now()});
@@ -1436,6 +1475,7 @@ function crMaybeStart() {
     setStatus("cr-ready-status", crOppName + " is ready. Tap Ready to start.");
 }
 function crRender() {
+  seriesRender("cr", ["series-cr"], myName, crOppName);
   $("cr-my-score").textContent = myName + ": " + crScore(crIsHost) + " pts";
   $("cr-opp-score").textContent = crOppName + ": " + crScore(!crIsHost) + " pts";
   const turn = $("cr-turn");
@@ -1684,6 +1724,8 @@ $("cr-striker-pos").addEventListener("input", () => { if (!crSimulating) crDraw(
 function crShowWinner() {
   const my = crScore(crIsHost), opp = crScore(!crIsHost);
   const iWon = my > opp, draw = my === opp;
+  seriesRecord("cr", crGameNumber, draw ? "draw" : iWon ? "me" : "opp");
+  seriesRender("cr", ["series-cr", "series-cr-w"], myName, crOppName);
   $("cr-winner-emoji").textContent = draw ? "🤝" : iWon ? "🏆" : "🔴";
   $("cr-winner-title").textContent = draw ? "Match Drawn!" : (iWon ? myName : crOppName) + " wins!";
   $("cr-winner-sub").textContent = myName + " " + my + " pts — " + crOppName + " " + opp + " pts";
@@ -1695,6 +1737,7 @@ function crShowWinner() {
 }
 $("cr-rematch").addEventListener("click", () => {
   if (crBotMode) {
+    crGameNumber++;
     crResetState(!crFirstHost); crLastMsg = "";
     show("cr-game"); crRender();
     if (!crMyTurn()) crScheduleBot();
@@ -1823,7 +1866,7 @@ function crScheduleBot() {
 function crStartBotGame() {
   if (!cbReadName()) { show("menu"); return; }
   crBotMode = true; crIsHost = true; crRoomKey = ""; crCode = "";
-  crOppName = "Bot 🤖"; crGameNumber = 1;
+  crOppName = "Bot 🤖"; crGameNumber = 1; seriesReset("cr");
   crResetState(true); crResetLocal();
   show("cr-game"); crRender();
 }
@@ -2031,7 +2074,7 @@ function chParseUci(uci) {
 let chIsHost = false, chRoomKey = "", chCode = "", chOppName = "Opponent";
 let chMyReady = false, chOppReady = false, chMyRematch = false, chOppRematch = false;
 let chBotMode = false, chPollTimer = null, chPollCount = 0, chBotTimer = null;
-let chMoves = [], chSelected = null, chPendingPromo = null, chLastMove = null;
+let chMoves = [], chSelected = null, chPendingPromo = null, chLastMove = null, chGameSeq = 1;
 const CH_GLYPH = {K:"♚",Q:"♛",R:"♜",B:"♝",N:"♞",P:"♟"};
 const CH_GLYPH_W = {K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙"};
 const chMyTurn = () => chTurnWhite === chIsHost;  // host = white
@@ -2055,7 +2098,7 @@ async function chCreate() {
       }
     }
     if (!created) throw new Error("create");
-    chBotMode = false; chIsHost = true; chCode = code; chRoomKey = "CH" + code;
+    chBotMode = false; chIsHost = true; chCode = code; chRoomKey = "CH" + code; chGameSeq = 1; seriesReset("ch");
     chResetLocal();
     $("ch-room-code").textContent = code;
     setStatus("ch-waiting-status", "Waiting for your friend to join…");
@@ -2076,7 +2119,7 @@ async function chJoin() {
     const room = JSON.parse(got.text || "null");
     if (!room || room.game !== "chess") { setStatus("ch-home-status", "Game not found. Check the join code and try again.", true); return; }
     if (room.guestName) { setStatus("ch-home-status", "This game is already full. Ask your friend to create a new game.", true); return; }
-    chBotMode = false; chIsHost = false; chCode = code; chRoomKey = "CH" + code;
+    chBotMode = false; chIsHost = false; chCode = code; chRoomKey = "CH" + code; chGameSeq = 1; seriesReset("ch");
     chOppName = room.hostName || "Opponent";
     chResetLocal();
     chPatch({guestName:myName, guestSeen:Date.now()});
@@ -2110,6 +2153,7 @@ function chMaybeStart() {
     setStatus("ch-ready-status", chOppName + " is ready. Tap Ready to start.");
 }
 function chRender() {
+  seriesRender("ch", ["series-ch"], myName, chOppName);
   const status = chGameStatus();
   $("ch-my-name").textContent = (chIsHost?"⚪ ":"⚫ ") + myName;
   $("ch-opp-name").textContent = (chIsHost?"⚫ ":"⚪ ") + chOppName;
@@ -2191,6 +2235,8 @@ function chShowWinner(status) {
   status = status || chGameStatus();
   const draw = status.winnerWhite === null;
   const iWon = !draw && status.winnerWhite === chIsHost;
+  seriesRecord("ch", chGameSeq, draw ? "draw" : iWon ? "me" : "opp");
+  seriesRender("ch", ["series-ch", "series-ch-w"], myName, chOppName);
   $("ch-winner-emoji").textContent = draw ? "🤝" : iWon ? "🏆" : "♞";
   $("ch-winner-title").textContent = draw ? "Draw!" : (iWon ? myName : chOppName) + " wins!";
   $("ch-winner-sub").textContent = "By " + status.reason + ".";
@@ -2202,6 +2248,7 @@ function chShowWinner(status) {
 }
 $("ch-rematch").addEventListener("click", () => {
   if (chBotMode) {
+    chGameSeq++;
     chIsHost = !chIsHost;  // swap colors on rematch
     chResetLocal();
     show("ch-game"); chRender();
@@ -2256,9 +2303,9 @@ function chApplyRoom(room) {
     if (chIsHost && chMyRematch && chOppRematch) {
       chPatch({moves:"", hostRematch:false, guestRematch:false,
         hostReady:true, guestReady:true, hostSeen:Date.now()});
-      chResetLocal(); show("ch-game"); chRender();
+      chGameSeq++; chResetLocal(); show("ch-game"); chRender();
     } else if (moves.length === 0 && chMoves.length > 0) {
-      chResetLocal(); show("ch-game"); chRender();
+      chGameSeq++; chResetLocal(); show("ch-game"); chRender();
     } else chShowWinner();
   }
 }
@@ -2343,7 +2390,7 @@ function chScheduleBot() {
 function chStartBotGame() {
   if (!cbReadName()) { show("menu"); return; }
   chBotMode = true; chIsHost = true; chRoomKey = ""; chCode = "";
-  chOppName = "Bot 🤖";
+  chOppName = "Bot 🤖"; chGameSeq = 1; seriesReset("ch");
   chResetLocal();
   show("ch-game"); chRender();
 }
